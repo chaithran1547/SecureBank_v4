@@ -1,0 +1,178 @@
+{% extends 'base.html' %}
+{% block title %}Customer Detail{% endblock %}
+{% block page_title %}Customer Details{% endblock %}
+{% block content %}
+{% if user %}
+<div style="display:flex;gap:.75rem;margin-bottom:1.5rem;flex-wrap:wrap">
+  <a href="{{ url_for('banker.users') }}" class="ax ax-mt">← Back</a>
+  {% if user.kyc_status=='Pending' %}
+  <button class="ax ax-ok" onclick="kycAct('approve')">✓ Approve KYC</button>
+  <button class="ax ax-er" onclick="kycAct('reject')">✗ Reject KYC</button>
+  {% endif %}
+  <button class="ax {% if user.is_frozen %}ax-ok{% else %}ax-wn{% endif %}" onclick="freezeAct()">{% if user.is_frozen %}Unfreeze{% else %}Freeze{% endif %} Account</button>
+  {% if user.is_locked %}<button class="ax ax-ok" onclick="unlockAct()">Unlock Account</button>{% endif %}
+  <button class="ax ax-in" onclick="openModal('creditModal')">+ Credit Account</button>
+  <button class="ax ax-er" onclick="openModal('debitModal')">- Debit Account</button>
+</div>
+<div class="three-col">
+  <div class="card">
+    <div class="card-h"><span class="card-title">Customer Info</span></div>
+    <div class="ir"><span class="ir-l">Name</span><span class="ir-v">{{ user.full_name }}</span></div>
+    <div class="ir"><span class="ir-l">Aadhaar</span><span class="ir-v mono">{{ user.aadhaar }}</span></div>
+    <div class="ir"><span class="ir-l">PAN</span><span class="ir-v mono">{{ user.pan or '—' }}</span></div>
+    <div class="ir"><span class="ir-l">Mobile</span><span class="ir-v">{{ user.mobile }}</span></div>
+    <div class="ir"><span class="ir-l">Email</span><span class="ir-v">{{ user.email }}</span></div>
+    <div class="ir"><span class="ir-l">DOB</span><span class="ir-v">{{ user.dob or '—' }}</span></div>
+    <div class="ir"><span class="ir-l">City/State</span><span class="ir-v">{{ user.city }}, {{ user.state }}</span></div>
+    <div class="ir"><span class="ir-l">KYC</span><span class="ir-v"><span class="bx {% if user.kyc_status=='Approved' %}bx-ok{% elif user.kyc_status=='Rejected' %}bx-er{% else %}bx-wn{% endif %}">{{ user.kyc_status }}</span></span></div>
+    <div class="ir"><span class="ir-l">Frozen</span><span class="ir-v"><span class="bx {% if user.is_frozen %}bx-er{% else %}bx-ok{% endif %}">{{ 'Yes' if user.is_frozen else 'No' }}</span></span></div>
+    <div class="ir"><span class="ir-l">Locked</span><span class="ir-v"><span class="bx {% if user.is_locked %}bx-er{% else %}bx-ok{% endif %}">{{ 'Yes' if user.is_locked else 'No' }}</span></span></div>
+    <div class="ir"><span class="ir-l">Failed Logins</span><span class="ir-v">{{ user.failed_attempts }}</span></div>
+    <div class="ir"><span class="ir-l">Joined</span><span class="ir-v">{{ user.created_at[:10] }}</span></div>
+  </div>
+  <div class="card">
+    <div class="card-h"><span class="card-title">Account</span></div>
+    <div class="ir"><span class="ir-l">Account No.</span><span class="ir-v mono" style="font-size:.78rem">{{ user.account_number }}</span></div>
+    <div class="ir"><span class="ir-l">Account Type</span><span class="ir-v">{{ user.account_type }}</span></div>
+    <div class="ir"><span class="ir-l">Balance</span><span class="ir-v cr fw600">Rs.{{ "{:,.2f}".format(user.balance or 0) }}</span></div>
+    <div class="ir"><span class="ir-l">IFSC</span><span class="ir-v mono">{{ user.ifsc_code }}</span></div>
+    <div class="ir"><span class="ir-l">Branch</span><span class="ir-v">{{ user.branch }}</span></div>
+  </div>
+  <div>
+    {% if loans %}
+    <div class="card">
+      <div class="card-h"><span class="card-title">Loans ({{ loans|length }})</span></div>
+      {% for l in loans %}
+      <div class="ir"><span class="ir-l">{{ l.loan_type }}</span><span class="ir-v"><span class="bx {% if l.status=='Disbursed' %}bx-ok{% elif l.status=='Approved' %}bx-in{% elif l.status=='Rejected' %}bx-er{% else %}bx-wn{% endif %}">{{ l.status }}</span> Rs.{{ "{:,.0f}".format(l.amount_requested) }}</span></div>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if fds %}
+    <div class="card">
+      <div class="card-h"><span class="card-title">Fixed Deposits ({{ fds|length }})</span></div>
+      {% for fd in fds %}
+      <div class="ir"><span class="ir-l">{{ fd.fd_id }}</span><span class="ir-v">Rs.{{ "{:,.0f}".format(fd.principal) }} @ {{ fd.interest_rate }}%</span></div>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if tickets %}
+    <div class="card">
+      <div class="card-h"><span class="card-title">Support Tickets</span></div>
+      {% for t in tickets %}
+      <div class="ir"><span class="ir-l">{{ t.ticket_id }}</span><span class="ir-v"><span class="bx {% if t.status=='Open' %}bx-wn{% else %}bx-ok{% endif %}">{{ t.status }}</span></span></div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Transactions -->
+<div class="card">
+  <div class="card-h"><span class="card-title">Transaction History (last 30)</span></div>
+  <div class="tw"><table class="tbl">
+    <thead><tr><th>Date</th><th>TXN ID</th><th>Type</th><th>From</th><th>To</th><th>Amount</th><th>Balance After</th><th>Description</th><th>Fraud</th></tr></thead>
+    <tbody>
+      {% for t in txns %}
+      <tr>
+        <td class="muted">{{ t.created_at[:16] }}</td>
+        <td class="mono" style="font-size:.7rem">{{ t.txn_id }}</td>
+        <td><span class="tt {% if t.txn_type in ['Deposit','Credit','Loan Disbursement'] %}tt-dep{% elif t.txn_type in ['Withdraw','Debit'] %}tt-with{% elif t.txn_type=='Transfer' %}tt-trf{% else %}tt-emi{% endif %}">{{ t.txn_type }}</span></td>
+        <td class="mono" style="font-size:.7rem">{{ t.from_account or '—' }}</td>
+        <td class="mono" style="font-size:.7rem">{{ t.to_account or '—' }}</td>
+        <td class="mono">Rs.{{ "{:,.2f}".format(t.amount) }}</td>
+        <td class="mono">Rs.{{ "{:,.2f}".format(t.balance_after) }}</td>
+        <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ t.description or '—' }}</td>
+        <td>{% if t.fraud_flag %}<span class="bx bx-er">⚠</span>{% else %}—{% endif %}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="9" class="empty-row">No transactions.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+<!-- Credit Modal -->
+<div class="modal-wrap hidden" id="creditModal">
+  <div class="modal"><div class="m-head"><h3>+ Credit Account</h3><button class="m-x" onclick="closeModal('creditModal')">✕</button></div>
+  <div class="m-body">
+    <div id="crAlert" class="alert hidden"></div>
+    <div class="m-info">Account: {{ user.account_number }} | Balance: Rs.{{ "{:,.2f}".format(user.balance or 0) }}</div>
+    <div class="fg"><label>Amount (Rs.) *</label><input type="number" id="crAmt" min="1" step="0.01" placeholder="Enter amount"></div>
+    <div class="fg"><label>Reason *</label><input type="text" id="crReason" value="Bank Credit" placeholder="Reason for credit"></div>
+    <button class="btn-gold" id="crBtn" onclick="doCredit()"><span class="btn-text">Credit Account</span><svg class="spin hidden" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0a0e17" stroke-width="3" stroke-dasharray="31.4" stroke-dashoffset="10"/></svg></button>
+  </div></div>
+</div>
+
+<!-- Debit Modal -->
+<div class="modal-wrap hidden" id="debitModal">
+  <div class="modal"><div class="m-head"><h3>- Debit Account</h3><button class="m-x" onclick="closeModal('debitModal')">✕</button></div>
+  <div class="m-body">
+    <div id="dbAlert" class="alert hidden"></div>
+    <div class="m-info">Account: {{ user.account_number }} | Balance: Rs.{{ "{:,.2f}".format(user.balance or 0) }}</div>
+    <div class="fg"><label>Amount (Rs.) *</label><input type="number" id="dbAmt" min="1" step="0.01" placeholder="Enter amount"></div>
+    <div class="fg"><label>Reason *</label><input type="text" id="dbReason" value="Bank Debit" placeholder="Reason for debit"></div>
+    <button class="btn-red" id="dbBtn" onclick="doDebit()"><span class="btn-text">Debit Account</span><svg class="spin hidden" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="var(--er)" stroke-width="3" stroke-dasharray="31.4" stroke-dashoffset="10"/></svg></button>
+  </div></div>
+</div>
+{% endif %}
+{% endblock %}
+{% block extra_js %}
+<script>
+var CSRF='{{ csrf_token }}';
+var UID={{ user.id if user else 0 }};
+async function kycAct(action){
+  var remark=action==='reject'?prompt('Rejection reason:'):'';
+  if(action==='reject'&&!remark)return;
+  if(!confirm('Confirm KYC '+action+'?'))return;
+  try{
+    var res=await fetch('/banker/kyc/'+UID+'/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csrf_token:CSRF,remarks:remark})});
+    var d=await res.json();
+    if(d.success){showGlobal('ok',d.message);setTimeout(function(){location.reload();},1500);}
+    else showGlobal('er',d.error||'Failed.');
+  }catch(e){showGlobal('er','Network error.');}
+}
+async function freezeAct(){
+  if(!confirm('Toggle freeze status for this account?'))return;
+  try{
+    var res=await fetch('/banker/freeze/'+UID,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csrf_token:CSRF})});
+    var d=await res.json();
+    if(d.success){showGlobal('ok',d.message);setTimeout(function(){location.reload();},1500);}
+    else showGlobal('er',d.error||'Failed.');
+  }catch(e){showGlobal('er','Network error.');}
+}
+async function unlockAct(){
+  if(!confirm('Unlock this account?'))return;
+  try{
+    var res=await fetch('/banker/unlock/'+UID,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csrf_token:CSRF})});
+    var d=await res.json();
+    if(d.success){showGlobal('ok',d.message);setTimeout(function(){location.reload();},1500);}
+    else showGlobal('er',d.error||'Failed.');
+  }catch(e){showGlobal('er','Network error.');}
+}
+async function doCredit(){
+  var btn=document.getElementById('crBtn'),al=document.getElementById('crAlert');
+  setLoading(btn,true);
+  try{
+    var body={csrf_token:CSRF,amount:parseFloat(document.getElementById('crAmt').value)||0,reason:document.getElementById('crReason').value};
+    var res=await fetch('/banker/credit/'+UID,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    var d=await res.json();
+    if(d.success){showAlert(al,'ok',d.message);setTimeout(function(){location.reload();},2000);}
+    else showAlert(al,'er',d.error||'Failed.');
+  }catch(e){showAlert(al,'er','Network error.');}
+  setLoading(btn,false);
+}
+async function doDebit(){
+  var btn=document.getElementById('dbBtn'),al=document.getElementById('dbAlert');
+  if(!confirm('Confirm debit from account?'))return;
+  setLoading(btn,true);
+  try{
+    var body={csrf_token:CSRF,amount:parseFloat(document.getElementById('dbAmt').value)||0,reason:document.getElementById('dbReason').value};
+    var res=await fetch('/banker/debit/'+UID,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    var d=await res.json();
+    if(d.success){showAlert(al,'ok',d.message);setTimeout(function(){location.reload();},2000);}
+    else showAlert(al,'er',d.error||'Failed.');
+  }catch(e){showAlert(al,'er','Network error.');}
+  setLoading(btn,false);
+}
+</script>
+{% endblock %}

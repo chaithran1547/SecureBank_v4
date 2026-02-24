@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% block title %}My Loans{% endblock %}
+{% block page_title %}My Loans{% endblock %}
+{% block content %}
+{% if user %}
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.25rem">
+  <div class="muted fs-sm">Loan types: Personal, Home, Car, Education, Business & more</div>
+  <a href="{{ url_for('loans.apply_loan') }}" class="btn btn-gold btn-sm">+ Apply for Loan</a>
+</div>
+{% if loans %}
+<div class="loan-grid">
+{% for l in loans %}
+<div class="loan-card lc-{{ l.status[0].lower() if l.status else 'p' }}">
+  <div class="lc-h">
+    <div>
+      <span class="l-type">{{ l.loan_type }}</span>
+      <div class="l-id" style="margin-top:.3rem">{{ l.loan_id }}</div>
+    </div>
+    <span class="ls ls-{{ l.status[0].lower() if l.status else 'p' }}">{{ l.status }}</span>
+  </div>
+  <div class="lc-b">
+    <div class="l-amt">Rs.{{ "{:,.0f}".format(l.amount_requested) }}</div>
+    <div class="l-meta">
+      <div><div class="lm-l">Rate</div><div class="lm-v">{{ l.interest_rate }}%</div></div>
+      <div><div class="lm-l">Tenure</div><div class="lm-v">{{ l.tenure_months }}M</div></div>
+      <div><div class="lm-l">EMI</div><div class="lm-v">Rs.{{ "{:,.0f}".format(l.emi_amount or 0) }}/mo</div></div>
+      {% if l.status=='Disbursed' %}
+      <div><div class="lm-l">Outstanding</div><div class="lm-v dr">Rs.{{ "{:,.0f}".format(l.amount_remaining or 0) }}</div></div>
+      <div><div class="lm-l">EMIs Paid</div><div class="lm-v">{{ l.emis_paid }}/{{ l.tenure_months }}</div></div>
+      <div><div class="lm-l">Next EMI</div><div class="lm-v">{{ l.next_emi_date or '—' }}</div></div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="lc-f">
+    <span class="muted fs-sm">Applied: {{ l.applied_at[:10] }}</span>
+    <a href="{{ url_for('loans.loan_detail', lid=l.id) }}" class="ax ax-ok">View Details</a>
+  </div>
+</div>
+{% endfor %}
+</div>
+{% else %}
+<div class="card" style="padding:3rem;text-align:center">
+  <div style="font-size:3rem;margin-bottom:1rem">🏦</div>
+  <h3 style="margin-bottom:.5rem">No Loan Applications</h3>
+  <p class="muted" style="margin-bottom:1.5rem">Apply for a loan and get instant decisions</p>
+  <a href="{{ url_for('loans.apply_loan') }}" class="btn btn-gold btn-sm">Apply Now</a>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,135 @@
+{% extends 'base.html' %}
+{% block title %}Apply for Loan{% endblock %}
+{% block page_title %}Apply for Loan{% endblock %}
+{% block content %}
+{% if user %}
+{% if user.kyc_status != 'Approved' %}
+<div class="kyc-warn">KYC approval required before applying for loans. Visit your nearest branch.</div>
+{% else %}
+<div class="two-col">
+  <div>
+    <div class="card">
+      <div class="card-h"><span class="card-title">Loan Application</span></div>
+      <div style="padding:1.25rem">
+        <div id="applyAlert" class="alert hidden"></div>
+        <form id="loanForm" onsubmit="applyLoan(event)">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div class="fg"><label>Loan Type *</label>
+            <select name="loan_type" id="loanType" onchange="updateLoanInfo()" required>
+              <option value="">Select Loan Type</option>
+              {% for lt, cfg in loan_types.items() %}
+              <option value="{{ lt }}" data-max="{{ cfg.max }}" data-rate="{{ cfg.rate }}" data-mint="{{ cfg.min_t }}" data-maxt="{{ cfg.max_t }}">{{ lt }} ({{ cfg.rate }}% p.a.)</option>
+              {% endfor %}
+            </select></div>
+          <div class="fg"><label>Purpose *</label><input type="text" name="purpose" placeholder="e.g. Home renovation, Medical emergency" required></div>
+          <div class="fg"><label>Loan Amount (Rs.) *</label><input type="number" name="amount" id="loanAmt" min="1000" placeholder="Enter amount" oninput="calcEMI()" required></div>
+          <div class="fg"><label>Tenure (Months) *</label><input type="number" name="tenure" id="loanTenure" min="1" max="360" placeholder="e.g. 24" oninput="calcEMI()" required></div>
+          <div class="fg"><label>Employment Type *</label>
+            <select name="employment_type" required>
+              <option value="">Select Type</option>
+              <option>Salaried</option><option>Self-Employed</option><option>Business Owner</option>
+              <option>Government Employee</option><option>Retired</option><option>Student</option>
+            </select></div>
+          <div class="fg"><label>Employer / Company Name</label><input type="text" name="employer_name" placeholder="Where you work (optional)"></div>
+          <div class="fg"><label>Monthly Income (Rs.) *</label><input type="number" name="monthly_income" placeholder="Net monthly take-home" oninput="calcEMI()" required></div>
+          <div class="fg"><label>Existing EMIs (Rs./month)</label><input type="number" name="existing_emis" value="0" placeholder="0 if none"></div>
+          <div class="fg"><label>Credit Score (300-900)</label><input type="number" name="credit_score" value="720" min="300" max="900"></div>
+          <button type="submit" class="btn-gold" id="loanBtn">
+            <span class="btn-text">Submit Application</span>
+            <svg class="spin hidden" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0a0e17" stroke-width="3" stroke-dasharray="31.4" stroke-dashoffset="10"/></svg>
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="card" id="loanInfoCard" style="display:none">
+      <div class="card-h"><span class="card-title">Loan Details</span></div>
+      <div style="padding:1.25rem" id="loanInfoBody"></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><span class="card-title">EMI Calculator</span></div>
+      <div style="padding:1.25rem">
+        <div style="background:rgba(201,168,76,.06);border:1px solid rgba(201,168,76,.15);border-radius:.75rem;padding:1.25rem;text-align:center" id="emiResult">
+          <div class="muted fs-sm" style="margin-bottom:.5rem">Fill in details to see EMI</div>
+        </div>
+        <div style="margin-top:1rem" id="emiBreakdown"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h"><span class="card-title">Eligibility Guide</span></div>
+      <div style="padding:1.25rem;font-size:.82rem">
+        <div class="ir"><span class="ir-l">FOIR Limit</span><span class="ir-v">Max 65% of income</span></div>
+        <div class="ir"><span class="ir-l">Min Credit Score</span><span class="ir-v">620+</span></div>
+        <div class="ir"><span class="ir-l">KYC Required</span><span class="ir-v cr">Approved</span></div>
+        <div class="ir"><span class="ir-l">Active Loans Allowed</span><span class="ir-v">Max 2</span></div>
+        <div class="ir"><span class="ir-l">Processing Time</span><span class="ir-v">2-3 working days</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}
+{% block extra_js %}
+<script>
+var CSRF='{{ csrf_token }}';
+function updateLoanInfo(){
+  var sel=document.getElementById('loanType');
+  var opt=sel.selectedOptions[0];
+  var card=document.getElementById('loanInfoCard');
+  var body=document.getElementById('loanInfoBody');
+  if(!opt||!opt.dataset.max){card.style.display='none';return;}
+  card.style.display='block';
+  body.innerHTML='<div class="ir"><span class="ir-l">Interest Rate</span><span class="ir-v cr">'+opt.dataset.rate+'% p.a.</span></div>'+
+    '<div class="ir"><span class="ir-l">Max Amount</span><span class="ir-v">Rs.'+parseInt(opt.dataset.max).toLocaleString('en-IN')+'</span></div>'+
+    '<div class="ir"><span class="ir-l">Tenure Range</span><span class="ir-v">'+opt.dataset.mint+' - '+opt.dataset.maxt+' months</span></div>';
+  document.getElementById('loanTenure').min=opt.dataset.mint;
+  document.getElementById('loanTenure').max=opt.dataset.maxt;
+  document.getElementById('loanAmt').max=opt.dataset.max;
+  calcEMI();
+}
+function calcEMI(){
+  var amt=parseFloat(document.getElementById('loanAmt').value)||0;
+  var months=parseInt(document.getElementById('loanTenure').value)||0;
+  var sel=document.getElementById('loanType');
+  var opt=sel.selectedOptions[0];
+  var rate=opt&&opt.dataset.rate?parseFloat(opt.dataset.rate):10.5;
+  var income=parseFloat(document.querySelector('[name=monthly_income]').value)||0;
+  if(amt<=0||months<=0){document.getElementById('emiResult').innerHTML='<div class="muted fs-sm">Fill in details to see EMI</div>';return;}
+  var r=rate/12/100;
+  var emi=r===0?amt/months:amt*r*Math.pow(1+r,months)/(Math.pow(1+r,months)-1);
+  var total=emi*months;
+  var intTotal=total-amt;
+  var foir=income>0?(emi/income)*100:0;
+  var el=document.getElementById('emiResult');
+  el.innerHTML='<div style="font-size:.7rem;color:var(--mt);margin-bottom:.25rem">MONTHLY EMI</div>'+
+    '<div style="font-size:2rem;font-weight:700;color:var(--gold);font-family:monospace">Rs.'+Math.round(emi).toLocaleString('en-IN')+'</div>'+
+    '<div style="font-size:.75rem;color:var(--mt);margin-top:.25rem">'+rate+'% p.a. | '+months+' months</div>';
+  var bd=document.getElementById('emiBreakdown');
+  bd.innerHTML='<div class="ir" style="border:1px solid var(--bd2);border-radius:.375rem;margin-bottom:.25rem"><span class="ir-l">Principal</span><span class="ir-v">Rs.'+amt.toLocaleString('en-IN',{minimumFractionDigits:2})+'</span></div>'+
+    '<div class="ir" style="border:1px solid var(--bd2);border-radius:.375rem;margin-bottom:.25rem"><span class="ir-l">Total Interest</span><span class="ir-v dr">Rs.'+intTotal.toLocaleString('en-IN',{minimumFractionDigits:2})+'</span></div>'+
+    '<div class="ir" style="border:1px solid var(--bd2);border-radius:.375rem;margin-bottom:.25rem"><span class="ir-l">Total Payable</span><span class="ir-v">Rs.'+total.toLocaleString('en-IN',{minimumFractionDigits:2})+'</span></div>'+
+    '<div class="ir" style="border:1px solid var(--bd2);border-radius:.375rem"><span class="ir-l">FOIR</span><span class="ir-v '+(foir>65?'dr':'cr')+'">'+foir.toFixed(1)+'% '+(income>0?'of income':'')+'</span></div>';
+}
+async function applyLoan(e){
+  e.preventDefault();
+  var btn=document.getElementById('loanBtn'),al=document.getElementById('applyAlert');
+  setLoading(btn,true);
+  var fd=new FormData(e.target),data={};
+  fd.forEach(function(v,k){data[k]=v;});
+  data.amount=parseFloat(data.amount)||0;
+  data.tenure=parseInt(data.tenure)||0;
+  data.monthly_income=parseFloat(data.monthly_income)||0;
+  data.existing_emis=parseFloat(data.existing_emis)||0;
+  data.credit_score=parseInt(data.credit_score)||700;
+  try{
+    var res=await fetch('/loans/apply',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+    var d=await res.json();
+    if(d.success){showAlert(al,'ok',d.message);setTimeout(function(){window.location.href='/loans';},2500);}
+    else{showAlert(al,'er',d.error||'Application failed.');}
+  }catch(ex){showAlert(al,'er','Network error.');}
+  setLoading(btn,false);
+}
+</script>
+{% endblock %}

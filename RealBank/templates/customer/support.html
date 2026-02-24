@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% block title %}Support{% endblock %}
+{% block page_title %}Help & Support{% endblock %}
+{% block content %}
+{% if user %}
+<div class="two-col">
+  <div>
+    <div class="card">
+      <div class="card-h"><span class="card-title">Raise a Ticket</span></div>
+      <div style="padding:1.25rem">
+        <div id="tickAlert" class="alert hidden"></div>
+        <div class="fg"><label>Subject *</label><input type="text" id="tSubject" placeholder="Brief subject line"></div>
+        <div class="fg"><label>Category</label>
+          <select id="tCat"><option>General</option><option>Account Issue</option><option>Transaction Dispute</option><option>Loan Query</option><option>KYC</option><option>Technical</option></select></div>
+        <div class="fg"><label>Priority</label>
+          <select id="tPri"><option>Low</option><option selected>Medium</option><option>High</option><option>Urgent</option></select></div>
+        <div class="fg"><label>Description *</label><textarea id="tDesc" rows="5" placeholder="Describe your issue in detail..." style="width:100%;background:var(--bg);border:1px solid var(--bd);color:var(--tx);border-radius:.625rem;padding:.7rem 1rem;font-family:inherit;font-size:.875rem;outline:none;resize:vertical"></textarea></div>
+        <button class="btn-gold" id="tickBtn" onclick="submitTicket()">
+          <span class="btn-text">Submit Ticket</span>
+          <svg class="spin hidden" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0a0e17" stroke-width="3" stroke-dasharray="31.4" stroke-dashoffset="10"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h"><span class="card-title">Quick Help</span></div>
+      <div style="padding:1.25rem;font-size:.85rem">
+        <p style="color:var(--tx2);margin-bottom:.75rem"><strong style="color:var(--tx)">Lost Card / Block Account:</strong> Contact branch immediately or call 1800-XXX-XXXX</p>
+        <p style="color:var(--tx2);margin-bottom:.75rem"><strong style="color:var(--tx)">Dispute a transaction:</strong> Raise a "Transaction Dispute" ticket with TXN ID</p>
+        <p style="color:var(--tx2);margin-bottom:.75rem"><strong style="color:var(--tx)">KYC documents:</strong> Visit nearest branch with Aadhaar, PAN and address proof</p>
+        <p style="color:var(--tx2);"><strong style="color:var(--tx)">Branch hours:</strong> Mon-Sat 9:30 AM – 4:30 PM</p>
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <div class="card-h"><span class="card-title">My Tickets ({{ tickets|length }})</span></div>
+      {% if tickets %}
+      {% for t in tickets %}
+      <div style="padding:1rem 1.25rem;border-bottom:1px solid var(--bd2)">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:.375rem">
+          <div>
+            <span class="mono muted" style="font-size:.7rem">{{ t.ticket_id }}</span>
+            <div class="fw600" style="font-size:.875rem">{{ t.subject }}</div>
+          </div>
+          <span class="bx {% if t.status=='Open' %}bx-wn{% elif t.status=='Resolved' %}bx-ok{% else %}bx-in{% endif %}">{{ t.status }}</span>
+        </div>
+        <div class="muted" style="font-size:.78rem;margin-bottom:.25rem">{{ t.category }} | {{ t.priority }} Priority</div>
+        <div style="font-size:.78rem;color:var(--tx2)">{{ t.description[:120] }}{% if t.description|length > 120 %}...{% endif %}</div>
+        {% if t.response %}
+        <div style="margin-top:.625rem;padding:.625rem;background:rgba(72,187,120,.07);border-radius:.375rem;font-size:.78rem;border-left:3px solid var(--ok)">
+          <strong style="color:var(--ok)">Bank Response:</strong> {{ t.response }}
+        </div>
+        {% endif %}
+        <div class="muted" style="font-size:.7rem;margin-top:.375rem">{{ t.created_at[:16] }}</div>
+      </div>
+      {% endfor %}
+      {% else %}
+      <div class="empty-row">No support tickets yet.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+{% block extra_js %}
+<script>
+var CSRF='{{ csrf_token }}';
+async function submitTicket(){
+  var btn=document.getElementById('tickBtn'),al=document.getElementById('tickAlert');
+  setLoading(btn,true);
+  var body={csrf_token:CSRF,subject:document.getElementById('tSubject').value,description:document.getElementById('tDesc').value,category:document.getElementById('tCat').value,priority:document.getElementById('tPri').value};
+  try{
+    var res=await fetch('/support',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    var d=await res.json();
+    if(d.success){showAlert(al,'ok',d.message);setTimeout(function(){location.reload();},2000);}
+    else{showAlert(al,'er',d.error||'Failed.');}
+  }catch(e){showAlert(al,'er','Network error.');}
+  setLoading(btn,false);
+}
+</script>
+{% endblock %}

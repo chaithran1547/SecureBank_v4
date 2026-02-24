@@ -1,0 +1,56 @@
+{% extends 'base.html' %}
+{% block title %}Loan Management{% endblock %}
+{% block page_title %}Loan Management{% endblock %}
+{% block content %}
+<!-- Status counts -->
+<div class="sg sg-5" style="margin-bottom:1.25rem">
+  <div class="stat s-amber"><div class="stat-ico">⏳</div><div><div class="stat-h">{{ status_counts.get('Pending',0) }}</div><div class="stat-p">Pending</div></div></div>
+  <div class="stat s-blue"><div class="stat-ico">✓</div><div><div class="stat-h">{{ status_counts.get('Approved',0) }}</div><div class="stat-p">Approved</div></div></div>
+  <div class="stat s-green"><div class="stat-ico">💰</div><div><div class="stat-h">{{ status_counts.get('Disbursed',0) }}</div><div class="stat-p">Active</div></div></div>
+  <div class="stat s-red"><div class="stat-ico">✗</div><div><div class="stat-h">{{ status_counts.get('Rejected',0) }}</div><div class="stat-p">Rejected</div></div></div>
+  <div class="stat s-teal"><div class="stat-ico">🎉</div><div><div class="stat-h">{{ status_counts.get('Closed',0) }}</div><div class="stat-p">Closed</div></div></div>
+</div>
+
+<!-- Filter -->
+<form method="GET" style="display:flex;gap:.75rem;align-items:center;margin-bottom:1.25rem;flex-wrap:wrap">
+  <select name="status" style="padding:.4rem .75rem;border-radius:.375rem;background:var(--bg);border:1px solid var(--bd);color:var(--tx);font-family:inherit;outline:none">
+    <option value="">All Status</option>
+    <option {% if current_status=='Pending' %}selected{% endif %}>Pending</option>
+    <option {% if current_status=='Approved' %}selected{% endif %}>Approved</option>
+    <option {% if current_status=='Disbursed' %}selected{% endif %}>Disbursed</option>
+    <option {% if current_status=='Rejected' %}selected{% endif %}>Rejected</option>
+    <option {% if current_status=='Closed' %}selected{% endif %}>Closed</option>
+  </select>
+  <select name="type" style="padding:.4rem .75rem;border-radius:.375rem;background:var(--bg);border:1px solid var(--bd);color:var(--tx);font-family:inherit;outline:none">
+    <option value="">All Types</option>
+    {% for lt in loan_types %}<option {% if current_type==lt %}selected{% endif %}>{{ lt }}</option>{% endfor %}
+  </select>
+  <button type="submit" class="ax ax-ok">Filter</button>
+  <a href="{{ url_for('loans.banker_loans') }}" class="ax ax-mt">Clear</a>
+  <div style="margin-left:auto"><a href="{{ url_for('banker.export_report') }}?type=loans" class="ax ax-mt">📥 Export CSV</a></div>
+</form>
+
+<div class="card">
+  <div class="tw"><table class="tbl">
+    <thead><tr><th>Loan ID</th><th>Customer</th><th>Type</th><th>Amount</th><th>Tenure</th><th>Rate</th><th>EMI</th><th>Status</th><th>Applied</th><th>Action</th></tr></thead>
+    <tbody>
+      {% for l in loans %}
+      <tr>
+        <td class="mono" style="font-size:.72rem">{{ l.loan_id }}</td>
+        <td><div class="fw600">{{ l.full_name }}</div><div class="muted" style="font-size:.73rem">{{ l.mobile }}</div></td>
+        <td><span class="bx bx-gd" style="font-size:.68rem">{{ l.loan_type }}</span></td>
+        <td class="mono fw600">Rs.{{ "{:,.0f}".format(l.amount_requested) }}</td>
+        <td>{{ l.tenure_months }}M</td>
+        <td>{{ l.interest_rate }}%</td>
+        <td class="mono">Rs.{{ "{:,.0f}".format(l.emi_amount or 0) }}</td>
+        <td><span class="ls ls-{{ l.status[0].lower() if l.status else 'p' }}">{{ l.status }}</span></td>
+        <td class="muted">{{ l.applied_at[:10] }}</td>
+        <td><a href="{{ url_for('loans.banker_loan_detail', lid=l.id) }}" class="ax ax-in">Review</a></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="10" class="empty-row">No loan applications found.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

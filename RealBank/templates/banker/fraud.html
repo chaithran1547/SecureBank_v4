@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% block title %}Fraud Alerts{% endblock %}
+{% block page_title %}Fraud Detection Center{% endblock %}
+{% block content %}
+<div style="display:flex;justify-content:flex-end;margin-bottom:1.25rem">
+  <a href="{{ url_for('banker.export_report') }}?type=fraud" class="ax ax-mt">📥 Export CSV</a>
+</div>
+<div class="card">
+  <div class="card-h"><span class="card-title">Fraud Alerts</span>
+    <div style="display:flex;gap:.75rem;font-size:.82rem">
+      <span class="bx bx-er">{{ fraud_logs|selectattr('is_resolved','equalto',0)|list|length }} Open</span>
+      <span class="bx bx-ok">{{ fraud_logs|selectattr('is_resolved','equalto',1)|list|length }} Resolved</span>
+    </div>
+  </div>
+  <div class="tw"><table class="tbl">
+    <thead><tr><th>Date</th><th>Account</th><th>TXN ID</th><th>TXN Type</th><th>Amount</th><th>Reason</th><th>Severity</th><th>Score</th><th>Status</th><th>Action</th></tr></thead>
+    <tbody>
+      {% for f in fraud_logs %}
+      <tr id="fr-{{ f.id }}" {% if f.is_resolved %}style="opacity:.5"{% endif %}>
+        <td class="muted">{{ f.created_at[5:16] }}</td>
+        <td class="mono" style="font-size:.75rem">{{ f.account_number }}</td>
+        <td class="mono" style="font-size:.72rem">{{ f.txn_id }}</td>
+        <td><span class="tt tt-with">{{ f.txn_type }}</span></td>
+        <td class="mono">Rs.{{ "{:,.0f}".format(f.amount) }}</td>
+        <td style="max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="{{ f.reason }}">{{ f.reason }}</td>
+        <td><span class="sv sv-{{ f.severity.lower() }}">{{ f.severity }}</span></td>
+        <td class="fw600" style="color:{% if f.risk_score>=80 %}var(--er){% elif f.risk_score>=50 %}var(--wn){% else %}var(--ok){% endif %}">{{ f.risk_score }}</td>
+        <td>{% if f.is_resolved %}<span class="bx bx-ok">Resolved</span>{% else %}<span class="bx bx-er">Open</span>{% endif %}</td>
+        <td>{% if not f.is_resolved %}<button class="ax ax-ok" onclick="resolveAlert({{ f.id }})">Resolve</button>{% else %}—{% endif %}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="10" class="empty-row">No fraud alerts.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+var CSRF='{{ csrf_token }}';
+async function resolveAlert(id){
+  if(!confirm('Mark this fraud alert as resolved?'))return;
+  try{
+    var res=await fetch('/banker/fraud/resolve/'+id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csrf_token:CSRF})});
+    var d=await res.json();
+    if(d.success){var row=document.getElementById('fr-'+id);if(row)row.style.opacity='.5';showGlobal('ok',d.message);}
+    else showGlobal('er',d.error||'Failed.');
+  }catch(e){showGlobal('er','Network error.');}
+}
+</script>
+{% endblock %}

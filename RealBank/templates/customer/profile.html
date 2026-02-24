@@ -1,0 +1,75 @@
+{% extends 'base.html' %}
+{% block title %}My Profile{% endblock %}
+{% block page_title %}My Profile{% endblock %}
+{% block content %}
+{% if user %}
+<div class="prof-grid">
+  <div>
+    <div class="card" style="text-align:center;padding:2rem 1.5rem">
+      <div class="prof-av">{{ user.full_name[0].upper() }}</div>
+      <h2 style="font-size:1.1rem;font-weight:700;margin-bottom:.25rem">{{ user.full_name }}</h2>
+      <p class="muted" style="font-size:.82rem;margin-bottom:.875rem">{{ user.email }}</p>
+      <div style="display:flex;flex-wrap:wrap;gap:.4rem;justify-content:center">
+        {% if user.kyc_status=='Approved' %}<span class="bx bx-ok">Verified</span>
+        {% elif user.kyc_status=='Rejected' %}<span class="bx bx-er">KYC Rejected</span>
+        {% else %}<span class="bx bx-wn">KYC Pending</span>{% endif %}
+        <span class="bx bx-in">{{ user.account_type }}</span>
+        {% if user.is_frozen %}<span class="bx bx-er">Frozen</span>{% else %}<span class="bx bx-ok">Active</span>{% endif %}
+      </div>
+    </div>
+    {% if fds %}
+    <div class="card">
+      <div class="card-h"><span class="card-title">Fixed Deposits</span><a href="{{ url_for('customer.fd_list') }}" class="card-link">All FDs</a></div>
+      {% for fd in fds %}
+      <div class="ir"><span class="ir-l">{{ fd.fd_id }}</span><span class="ir-v {% if fd.status=='Active' %}cr{% else %}muted{% endif %}">{{ fd.status }} @ {{ fd.interest_rate }}%</span></div>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if tickets %}
+    <div class="card">
+      <div class="card-h"><span class="card-title">Support Tickets</span><a href="{{ url_for('customer.support') }}" class="card-link">All</a></div>
+      {% for t in tickets %}
+      <div class="ir"><span class="ir-l">{{ t.ticket_id }}</span><span class="ir-v"><span class="bx {% if t.status=='Open' %}bx-wn{% elif t.status=='Resolved' %}bx-ok{% else %}bx-in{% endif %}">{{ t.status }}</span></span></div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  <div>
+    <div class="card">
+      <div class="card-h"><span class="card-title">Personal Information</span></div>
+      <div class="ir"><span class="ir-l">Full Name</span><span class="ir-v">{{ user.full_name }}</span></div>
+      <div class="ir"><span class="ir-l">Date of Birth</span><span class="ir-v">{{ user.dob or 'Not provided' }}</span></div>
+      <div class="ir"><span class="ir-l">Gender</span><span class="ir-v">{{ user.gender or 'Not provided' }}</span></div>
+      <div class="ir"><span class="ir-l">Mobile</span><span class="ir-v">{{ user.mobile }}</span></div>
+      <div class="ir"><span class="ir-l">Email</span><span class="ir-v">{{ user.email }}</span></div>
+      <div class="ir"><span class="ir-l">Aadhaar</span><span class="ir-v mono">XXXX-XXXX-{{ user.aadhaar[-4:] }}</span></div>
+      <div class="ir"><span class="ir-l">PAN</span><span class="ir-v mono">{{ user.pan or 'Not provided' }}</span></div>
+      <div class="ir"><span class="ir-l">Address</span><span class="ir-v">{{ user.address or 'Not provided' }}</span></div>
+      <div class="ir"><span class="ir-l">City / State</span><span class="ir-v">{{ user.city }}, {{ user.state }}</span></div>
+      <div class="ir"><span class="ir-l">Pincode</span><span class="ir-v">{{ user.pincode }}</span></div>
+      <div class="ir"><span class="ir-l">Member Since</span><span class="ir-v">{{ user.created_at[:10] }}</span></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><span class="card-title">Account Details</span></div>
+      <div class="ir"><span class="ir-l">Account Number</span><span class="ir-v mono">{{ user.account_number }}</span></div>
+      <div class="ir"><span class="ir-l">Account Type</span><span class="ir-v">{{ user.account_type }}</span></div>
+      <div class="ir"><span class="ir-l">IFSC Code</span><span class="ir-v mono">{{ user.ifsc_code }}</span></div>
+      <div class="ir"><span class="ir-l">MICR Code</span><span class="ir-v mono">{{ user.micr_code }}</span></div>
+      <div class="ir"><span class="ir-l">Branch</span><span class="ir-v">{{ user.branch }}</span></div>
+      <div class="ir"><span class="ir-l">Balance</span><span class="ir-v cr">Rs.{{ "{:,.2f}".format(user.balance or 0) }}</span></div>
+      <div class="ir"><span class="ir-l">Min Balance</span><span class="ir-v">Rs.{{ "{:,.0f}".format(user.min_balance or 0) }}</span></div>
+      <div class="ir"><span class="ir-l">Interest Rate</span><span class="ir-v">{{ user.interest_rate }}% p.a.</span></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><span class="card-title">Security Status</span></div>
+      <div class="ir"><span class="ir-l">Account Status</span><span class="ir-v">{% if user.is_frozen %}<span class="bx bx-er">Frozen</span>{% else %}<span class="bx bx-ok">Active</span>{% endif %}</span></div>
+      <div class="ir"><span class="ir-l">Login Status</span><span class="ir-v">{% if user.is_locked %}<span class="bx bx-er">Locked</span>{% else %}<span class="bx bx-ok">Unlocked</span>{% endif %}</span></div>
+      <div class="ir"><span class="ir-l">Failed Attempts</span><span class="ir-v">{{ user.failed_attempts }}/3</span></div>
+      <div class="ir"><span class="ir-l">Last Login</span><span class="ir-v">{{ user.last_login or 'First session' }}</span></div>
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="card" style="padding:3rem;text-align:center"><p class="muted">Loading profile...</p></div>
+{% endif %}
+{% endblock %}

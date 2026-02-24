@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% block title %}Audit Trail{% endblock %}
+{% block page_title %}Audit Trail{% endblock %}
+{% block content %}
+<form method="GET" style="display:flex;gap:.75rem;align-items:center;margin-bottom:1.25rem;flex-wrap:wrap">
+  <input type="text" name="action" value="{{ action_filter }}" placeholder="Filter by action (e.g. LOGIN, TRANSFER)" style="padding:.4rem .875rem;border-radius:.375rem;background:var(--bg);border:1px solid var(--bd);color:var(--tx);font-family:inherit;outline:none;min-width:240px">
+  <button type="submit" class="ax ax-ok">🔍 Filter</button>
+  <a href="{{ url_for('banker.audit_logs_view') }}" class="ax ax-mt">Clear</a>
+</form>
+<div class="card">
+  <div class="tw"><table class="tbl">
+    <thead><tr><th>Date & Time</th><th>User</th><th>Aadhaar</th><th>Action</th><th>Details</th><th>IP Address</th></tr></thead>
+    <tbody>
+      {% for log in audit_logs %}
+      <tr>
+        <td class="mono muted">{{ log.created_at[:16] }}</td>
+        <td class="fw600">{{ log.full_name or 'System' }}</td>
+        <td class="mono muted">{{ log.aadhaar or '—' }}</td>
+        <td><span class="tt {% if 'LOGIN' in log.action %}tt-dep{% elif 'FREEZE' in log.action or 'LOCK' in log.action %}tt-with{% elif 'TRANSFER' in log.action or 'WITHDRAW' in log.action %}tt-trf{% else %}tt-emi{% endif %}">{{ log.action }}</span></td>
+        <td style="max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="{{ log.details or '' }}">{{ log.details or '—' }}</td>
+        <td class="mono muted">{{ log.ip_address or '—' }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="empty-row">No audit logs found.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

@@ -1,0 +1,88 @@
+{% extends 'base.html' %}
+{% block title %}Customers{% endblock %}
+{% block page_title %}Customer Management{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-h"><span class="card-title">Filter & Search</span>
+    <div style="display:flex;gap:.5rem">
+      <a href="{{ url_for('banker.export_report') }}?type=users" class="ax ax-mt">📥 Export CSV</a>
+    </div>
+  </div>
+  <form method="GET" style="display:flex;flex-wrap:wrap;gap:.75rem;padding:.875rem 1.25rem;border-bottom:1px solid var(--bd2)">
+    <input type="text" name="q" value="{{ search }}" placeholder="Name, Aadhaar, Account, Email" style="padding:.45rem .875rem;border-radius:.375rem;background:var(--bg);border:1px solid var(--bd);color:var(--tx);font-family:inherit;outline:none;min-width:220px">
+    <select name="kyc" style="padding:.45rem .75rem;border-radius:.375rem;background:var(--bg);border:1px solid var(--bd);color:var(--tx);font-family:inherit;outline:none">
+      <option value="">All KYC</option>
+      <option {% if kyc_filter=='Pending' %}selected{% endif %}>Pending</option>
+      <option {% if kyc_filter=='Approved' %}selected{% endif %}>Approved</option>
+      <option {% if kyc_filter=='Rejected' %}selected{% endif %}>Rejected</option>
+    </select>
+    <select name="frozen" style="padding:.45rem .75rem;border-radius:.375rem;background:var(--bg);border:1px solid var(--bd);color:var(--tx);font-family:inherit;outline:none">
+      <option value="">All Status</option>
+      <option value="0" {% if frozen_filter=='0' %}selected{% endif %}>Active</option>
+      <option value="1" {% if frozen_filter=='1' %}selected{% endif %}>Frozen</option>
+    </select>
+    <button type="submit" class="ax ax-ok">🔍 Search</button>
+    <a href="{{ url_for('banker.users') }}" class="ax ax-mt">Clear</a>
+  </form>
+  <div class="tw"><table class="tbl">
+    <thead><tr><th>Customer</th><th>Account</th><th>Aadhaar</th><th>Mobile</th><th>Balance</th><th>KYC</th><th>Status</th><th>Joined</th><th>Actions</th></tr></thead>
+    <tbody>
+      {% for u in users %}
+      <tr>
+        <td><div class="uc"><div class="uav">{{ u.full_name[0].upper() }}</div><div><div class="fw600">{{ u.full_name }}</div><div class="muted fs-sm">{{ u.email }}</div></div></div></td>
+        <td class="mono" style="font-size:.75rem">{{ u.account_number }}</td>
+        <td class="mono">{{ u.aadhaar[:4] }}-XXXX-{{ u.aadhaar[-4:] }}</td>
+        <td>{{ u.mobile }}</td>
+        <td class="mono {% if u.balance < (u.min_balance or 500) %}dr{% else %}cr{% endif %}">Rs.{{ "{:,.0f}".format(u.balance or 0) }}</td>
+        <td><span class="bx {% if u.kyc_status=='Approved' %}bx-ok{% elif u.kyc_status=='Rejected' %}bx-er{% else %}bx-wn{% endif %}">{{ u.kyc_status }}</span></td>
+        <td>{% if u.is_frozen %}<span class="bx bx-er">Frozen</span>{% else %}<span class="bx bx-ok">Active</span>{% endif %}{% if u.is_locked %} <span class="bx bx-er" style="font-size:.62rem">Locked</span>{% endif %}</td>
+        <td class="muted">{{ u.created_at[:10] }}</td>
+        <td class="act-g">
+          <a href="{{ url_for('banker.user_detail', uid=u.id) }}" class="ax ax-in">View</a>
+          {% if u.kyc_status=='Pending' %}
+          <button class="ax ax-ok" onclick="kycAct({{ u.id }},'approve','{{ u.full_name }}')">✓ KYC</button>
+          <button class="ax ax-er" onclick="kycAct({{ u.id }},'reject','{{ u.full_name }}')">✗ KYC</button>
+          {% endif %}
+          <button class="ax {% if u.is_frozen %}ax-ok{% else %}ax-wn{% endif %}" onclick="freezeAct({{ u.id }},'{{ u.full_name }}',{{ u.is_frozen }})">{% if u.is_frozen %}Unfreeze{% else %}Freeze{% endif %}</button>
+          {% if u.is_locked %}<button class="ax ax-ok" onclick="unlockAct({{ u.id }})">Unlock</button>{% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="9" class="empty-row">No customers found.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+var CSRF='{{ csrf_token }}';
+async function kycAct(id,action,name){
+  if(!confirm('Confirm KYC '+action+' for '+name+'?'))return;
+  try{
+    var res=await fetch('/banker/kyc/'+id+'/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csrf_token:CSRF})});
+    var d=await res.json();
+    if(d.success){showGlobal('ok',d.message);setTimeout(function(){location.reload();},1500);}
+    else showGlobal('er',d.error||'Failed.');
+  }catch(e){showGlobal('er','Network error.');}
+}
+async function freezeAct(id,name,frozen){
+  if(!confirm((frozen?'Unfreeze':'Freeze')+' account of '+name+'?'))return;
+  try{
+    var res=await fetch('/banker/freeze/'+id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csrf_token:CSRF})});
+    var d=await res.json();
+    if(d.success){showGlobal('ok',d.message);setTimeout(function(){location.reload();},1500);}
+    else showGlobal('er',d.error||'Failed.');
+  }catch(e){showGlobal('er','Network error.');}
+}
+async function unlockAct(id){
+  if(!confirm('Unlock this account?'))return;
+  try{
+    var res=await fetch('/banker/unlock/'+id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csrf_token:CSRF})});
+    var d=await res.json();
+    if(d.success){showGlobal('ok',d.message);setTimeout(function(){location.reload();},1500);}
+    else showGlobal('er',d.error||'Failed.');
+  }catch(e){showGlobal('er','Network error.');}
+}
+</script>
+{% endblock %}

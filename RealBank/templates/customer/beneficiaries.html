@@ -1,0 +1,97 @@
+{% extends 'base.html' %}
+{% block title %}Beneficiaries{% endblock %}
+{% block page_title %}Beneficiaries{% endblock %}
+{% block content %}
+{% if user %}
+<div style="display:flex;justify-content:flex-end;margin-bottom:1.25rem">
+  <button class="btn btn-gold btn-sm" onclick="openModal('addBenModal')">+ Add Beneficiary</button>
+</div>
+<div class="card">
+  <div class="card-h"><span class="card-title">Saved Payees ({{ beneficiaries|length }})</span></div>
+  <div class="tw"><table class="tbl">
+    <thead><tr><th>Name</th><th>Account Number</th><th>Bank</th><th>IFSC</th><th>Nickname</th><th>Added</th><th>Actions</th></tr></thead>
+    <tbody>
+      {% for b in beneficiaries %}
+      <tr>
+        <td class="fw600">{{ b.name }}</td>
+        <td class="mono">{{ b.account_number }}</td>
+        <td>{{ b.bank_name }}</td>
+        <td class="mono">{{ b.ifsc_code }}</td>
+        <td class="muted">{{ b.nickname or '—' }}</td>
+        <td class="muted">{{ b.created_at[:10] }}</td>
+        <td class="act-g">
+          <button class="ax ax-ok" onclick="quickTransfer('{{ b.account_number }}','{{ b.name }}')">Transfer</button>
+          <button class="ax ax-er" onclick="deleteBen({{ b.id }},this)">Remove</button>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" class="empty-row">No beneficiaries yet. Add payees for quick transfers.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+<!-- Add Modal -->
+<div class="modal-wrap hidden" id="addBenModal">
+  <div class="modal"><div class="m-head"><h3>Add Beneficiary</h3><button class="m-x" onclick="closeModal('addBenModal')">✕</button></div>
+  <div class="m-body">
+    <div id="benAlert" class="alert hidden"></div>
+    <div class="fg"><label>Account Holder Name *</label><input type="text" id="benName" placeholder="Full name"></div>
+    <div class="fg"><label>Account Number *</label><input type="text" id="benAcct" placeholder="SECBXXXXXXXXXXXX"></div>
+    <div class="fg"><label>Bank Name</label><input type="text" id="benBank" value="SecureBank"></div>
+    <div class="fg"><label>IFSC Code</label><input type="text" id="benIFSC" value="SECB0001234"></div>
+    <div class="fg"><label>Nickname (optional)</label><input type="text" id="benNick" placeholder="e.g. Mom, Office"></div>
+    <button class="btn-gold" id="benBtn" onclick="addBen()"><span class="btn-text">Add Beneficiary</span><svg class="spin hidden" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0a0e17" stroke-width="3" stroke-dasharray="31.4" stroke-dashoffset="10"/></svg></button>
+  </div></div>
+</div>
+<!-- Quick Transfer Modal -->
+<div class="modal-wrap hidden" id="qtModal">
+  <div class="modal"><div class="m-head"><h3>Quick Transfer</h3><button class="m-x" onclick="closeModal('qtModal')">✕</button></div>
+  <div class="m-body">
+    <div id="qtAlert" class="alert hidden"></div>
+    <div class="m-info">To: <strong id="qtName"></strong> | <span id="qtAcctDisplay" class="mono"></span></div>
+    <div class="fg"><label>Amount (Rs.)</label><input type="number" id="qtAmt" placeholder="Enter amount" min="1"></div>
+    <div class="fg"><label>Description</label><input type="text" id="qtDesc" value="Fund Transfer"></div>
+    <button class="btn-gold" id="qtBtn" onclick="doQT()"><span class="btn-text">Transfer Now</span><svg class="spin hidden" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0a0e17" stroke-width="3" stroke-dasharray="31.4" stroke-dashoffset="10"/></svg></button>
+  </div></div>
+</div>
+{% endif %}
+{% endblock %}
+{% block extra_js %}
+<script>
+var CSRF='{{ csrf_token }}'; var QT_ACCT='';
+async function addBen(){
+  var btn=document.getElementById('benBtn'),al=document.getElementById('benAlert');
+  setLoading(btn,true);
+  try{
+    var body={csrf_token:CSRF,name:document.getElementById('benName').value,account_number:document.getElementById('benAcct').value,bank_name:document.getElementById('benBank').value,ifsc_code:document.getElementById('benIFSC').value,nickname:document.getElementById('benNick').value};
+    var res=await fetch('/beneficiaries/add',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    var d=await res.json();
+    if(d.success){showAlert(al,'ok',d.message);setTimeout(function(){location.reload();},1500);}
+    else{showAlert(al,'er',d.error||'Failed.');}
+  }catch(e){showAlert(al,'er','Network error.');}
+  setLoading(btn,false);
+}
+async function deleteBen(id,btn){
+  if(!confirm('Remove this beneficiary?'))return;
+  btn.disabled=true;
+  try{
+    var res=await fetch('/beneficiaries/delete/'+id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csrf_token:CSRF})});
+    var d=await res.json();
+    if(d.success){location.reload();}else{alert(d.error||'Failed.');btn.disabled=false;}
+  }catch(e){alert('Error.');btn.disabled=false;}
+}
+function quickTransfer(acct,name){QT_ACCT=acct;document.getElementById('qtName').textContent=name;document.getElementById('qtAcctDisplay').textContent=acct;openModal('qtModal');}
+async function doQT(){
+  var btn=document.getElementById('qtBtn'),al=document.getElementById('qtAlert');
+  setLoading(btn,true);
+  try{
+    var body={csrf_token:CSRF,to_account:QT_ACCT,amount:parseFloat(document.getElementById('qtAmt').value)||0,description:document.getElementById('qtDesc').value};
+    var res=await fetch('/transfer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    var d=await res.json();
+    if(d.success){showAlert(al,'ok',d.message);setTimeout(function(){closeModal('qtModal');location.reload();},2000);}
+    else{showAlert(al,'er',d.error||'Failed.');}
+  }catch(e){showAlert(al,'er','Network error.');}
+  setLoading(btn,false);
+}
+</script>
+{% endblock %}

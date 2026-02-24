@@ -1,0 +1,307 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}My Dashboard{% endblock %}
+{% block content %}
+
+{% if user %}
+{% if user.kyc_status == 'Pending' %}
+<div class="kyc-warn">⚠ <strong>KYC Pending</strong> — Your KYC is under verification. Transactions are disabled until approved. Please visit the nearest branch with original documents.</div>
+{% elif user.kyc_status == 'Rejected' %}
+<div class="kyc-warn kyc-err">✗ <strong>KYC Rejected</strong> — Please visit the branch with valid Aadhaar, PAN and address proof. <a href="{{ url_for('customer.support') }}" style="color:inherit;text-decoration:underline">Raise a support ticket</a></div>
+{% endif %}
+
+<!-- Account Card -->
+<div class="acct-hero">
+  <div class="ah-top">
+    <div>
+      <div class="ah-label">SecureBank — {{ user.account_type }} Account</div>
+      <div class="ah-acct">{{ user.account_number }}</div>
+    </div>
+    <div style="text-align:right">
+      <div class="ah-bal-label">Available Balance</div>
+      <div class="ah-bal" id="balDisplay">₹{{ "{:,.2f}".format(user.balance or 0) }}</div>
+    </div>
+  </div>
+  <div class="ah-bot">
+    <div><div class="am-l">Account Holder</div><div class="am-v">{{ user.full_name }}</div></div>
+    <div><div class="am-l">IFSC Code</div><div class="am-v mono">{{ user.ifsc_code }}</div></div>
+    <div><div class="am-l">Branch</div><div class="am-v">{{ user.branch }}</div></div>
+    <div><div class="am-l">Min Balance</div><div class="am-v">₹{{ "{:,.0f}".format(user.min_balance or 0) }}</div></div>
+    <div><div class="am-l">KYC Status</div><div class="am-v">
+      {% if user.kyc_status=='Approved' %}<span class="bx bx-ok">✓ Verified</span>
+      {% elif user.kyc_status=='Rejected' %}<span class="bx bx-er">✗ Rejected</span>
+      {% else %}<span class="bx bx-wn">⏳ Pending</span>{% endif %}
+    </div></div>
+  </div>
+</div>
+
+<!-- Stats Row -->
+<div class="sg sg-4" style="margin-bottom:1.25rem">
+  <div class="stat s-green"><div class="stat-ico">₹</div><div><div class="stat-h">₹{{ "{:,.0f}".format(user.balance or 0) }}</div><div class="stat-p">Current Balance</div></div></div>
+  <div class="stat s-red"><div class="stat-ico">📤</div><div><div class="stat-h">₹{{ "{:,.0f}".format(this_month_spend or 0) }}</div><div class="stat-p">This Month Spent</div></div></div>
+  <div class="stat s-blue"><div class="stat-ico">🏦</div><div><div class="stat-h">{{ fd_count }}</div><div class="stat-p">Active FDs</div></div></div>
+  <div class="stat s-amber"><div class="stat-ico">📋</div><div><div class="stat-h">{% if active_loan %}Active{% else %}None{% endif %}</div><div class="stat-p">Loan Status</div></div></div>
+</div>
+
+<!-- Quick Actions -->
+<div class="qa-grid">
+  <button class="qa" onclick="openModal('depModal')" {% if user.kyc_status!='Approved' %}disabled title="KYC required"{% endif %}>
+    <div class="qa-ico qa-d"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12l7 7 7-7"/></svg></div>Deposit
+  </button>
+  <button class="qa" onclick="openModal('wthModal')" {% if user.kyc_status!='Approved' %}disabled title="KYC required"{% endif %}>
+    <div class="qa-ico qa-w"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 19V5M5 12l7-7 7 7"/></svg></div>Withdraw
+  </button>
+  <button class="qa" onclick="openModal('tfrModal')" {% if user.kyc_status!='Approved' %}disabled title="KYC required"{% endif %}>
+    <div class="qa-ico qa-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>Transfer
+  </button>
+  <button class="qa" onclick="openModal('fdModal')" {% if user.kyc_status!='Approved' %}disabled title="KYC required"{% endif %}>
+    <div class="qa-ico qa-fd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg></div>Fixed Deposit
+  </button>
+  <a href="{{ url_for('loans.apply_loan') }}" class="qa" {% if user.kyc_status!='Approved' %}style="pointer-events:none;opacity:.35"{% endif %}>
+    <div class="qa-ico qa-ln"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM12 8v4l3 3"/></svg></div>Apply Loan
+  </a>
+</div>
+
+<div class="two-col">
+  <!-- Recent Transactions -->
+  <div class="card">
+    <div class="card-h">
+      <span class="card-title">Recent Transactions</span>
+      <a href="{{ url_for('customer.transactions') }}" class="card-link">View All →</a>
+    </div>
+    {% if recent_txns %}
+    {% for t in recent_txns %}
+    <div class="txn-row">
+      <div class="txn-ico-wrap">{% if t.txn_type=='Deposit' or t.txn_type=='Credit' or t.txn_type=='Loan Disbursement' %}⬇{% elif t.txn_type=='Withdraw' or t.txn_type=='Debit' %}⬆{% elif t.txn_type=='Transfer' %}↔{% elif t.txn_type=='EMI Payment' %}🏦{% elif t.txn_type=='FD Booking' %}📋{% else %}💰{% endif %}</div>
+      <div class="txn-body">
+        <div class="txn-t">{{ t.txn_type }}</div>
+        <div class="txn-d">{{ t.description or 'Transaction' }}</div>
+        <div class="txn-id-sm">{{ t.txn_id }}</div>
+      </div>
+      <div class="txn-right">
+        <div class="txn-amt {% if t.to_account==user.account_number %}cr{% else %}dr{% endif %}">
+          {% if t.to_account==user.account_number %}+{% else %}-{% endif %}₹{{ "{:,.2f}".format(t.amount) }}
+        </div>
+        <div class="txn-date">{{ t.created_at[:16] }}</div>
+      </div>
+    </div>
+    {% endfor %}
+    {% else %}
+    <div style="padding:2.5rem;text-align:center;color:var(--mt)">No transactions yet.<br><small>Make your first deposit to get started!</small></div>
+    {% endif %}
+  </div>
+
+  <!-- Account Info + Notifications -->
+  <div>
+    <div class="card">
+      <div class="card-h"><span class="card-title">Account Details</span><a href="{{ url_for('customer.statement_csv') }}" class="card-link">📥 CSV</a></div>
+      <div class="ir"><span class="ir-l">Account Number</span><span class="ir-v mono">{{ user.account_number }}</span></div>
+      <div class="ir"><span class="ir-l">Account Type</span><span class="ir-v">{{ user.account_type }}</span></div>
+      <div class="ir"><span class="ir-l">IFSC Code</span><span class="ir-v mono">{{ user.ifsc_code }}</span></div>
+      <div class="ir"><span class="ir-l">MICR Code</span><span class="ir-v mono">{{ user.micr_code }}</span></div>
+      <div class="ir"><span class="ir-l">Branch</span><span class="ir-v">{{ user.branch }}</span></div>
+      <div class="ir"><span class="ir-l">Mobile</span><span class="ir-v">{{ user.mobile }}</span></div>
+      <div class="ir"><span class="ir-l">Daily Withdraw Limit</span><span class="ir-v cr">₹{{ "{:,.0f}".format(withdraw_limit) }}</span></div>
+      <div class="ir"><span class="ir-l">Daily Transfer Limit</span><span class="ir-v cr">₹{{ "{:,.0f}".format(transfer_limit) }}</span></div>
+      <div class="ir"><span class="ir-l">Status</span><span class="ir-v">{% if user.is_frozen %}<span class="bx bx-er">Frozen</span>{% else %}<span class="bx bx-ok">Active</span>{% endif %}</span></div>
+    </div>
+
+    {% if active_loan %}
+    <div class="card">
+      <div class="card-h"><span class="card-title">Active Loan</span><a href="{{ url_for('loans.loan_detail', lid=active_loan.id) }}" class="card-link">Details →</a></div>
+      <div class="ir"><span class="ir-l">Loan ID</span><span class="ir-v mono">{{ active_loan.loan_id }}</span></div>
+      <div class="ir"><span class="ir-l">Type</span><span class="ir-v">{{ active_loan.loan_type }}</span></div>
+      <div class="ir"><span class="ir-l">Outstanding</span><span class="ir-v dr">₹{{ "{:,.2f}".format(active_loan.amount_remaining or 0) }}</span></div>
+      <div class="ir"><span class="ir-l">EMI</span><span class="ir-v">₹{{ "{:,.2f}".format(active_loan.emi_amount or 0) }}/mo</span></div>
+    </div>
+    {% endif %}
+
+    {% if notifs %}
+    <div class="card">
+      <div class="card-h"><span class="card-title">Notifications</span><span class="bx bx-wn">{{ notifs|length }} new</span></div>
+      {% for n in notifs %}
+      <div style="padding:.75rem 1.25rem;border-bottom:1px solid var(--bd2)">
+        <div style="font-size:.82rem;font-weight:600">{{ n.title }}</div>
+        <div style="font-size:.77rem;color:var(--mt)">{{ n.message }}</div>
+        <div style="font-size:.7rem;color:var(--mt);margin-top:.2rem">{{ n.created_at[:16] }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- DEPOSIT MODAL -->
+<div class="modal-wrap hidden" id="depModal">
+  <div class="modal">
+    <div class="m-head"><h3>⬇ Deposit Money</h3><button class="m-x" onclick="closeModal('depModal')">✕</button></div>
+    <div class="m-body">
+      <div id="depAlert" class="alert hidden"></div>
+      <div class="m-info">Current Balance: <strong>₹{{ "{:,.2f}".format(user.balance or 0) }}</strong></div>
+      <div class="fg"><label>Amount (₹)</label><input type="number" id="depAmt" min="1" max="1000000" step="0.01" placeholder="Enter amount to deposit"></div>
+      <div class="fg"><label>Description</label><input type="text" id="depDesc" value="Cash Deposit" placeholder="Purpose"></div>
+      <div class="fg"><label>Category</label>
+        <select id="depCat"><option>General</option><option>Salary</option><option>Business</option><option>Gift</option><option>Investment</option></select></div>
+      <button class="btn-gold" id="depBtn" onclick="doTxn('deposit','depModal','depAlert')">
+        <span class="btn-text">💰 Deposit</span><svg class="spin hidden" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0a0e17" stroke-width="3" stroke-dasharray="31.4" stroke-dashoffset="10"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- WITHDRAW MODAL -->
+<div class="modal-wrap hidden" id="wthModal">
+  <div class="modal">
+    <div class="m-head"><h3>⬆ Withdraw Cash</h3><button class="m-x" onclick="closeModal('wthModal')">✕</button></div>
+    <div class="m-body">
+      <div id="wthAlert" class="alert hidden"></div>
+      <div class="m-info">Balance: <strong id="wthBal">₹{{ "{:,.2f}".format(user.balance or 0) }}</strong> | Min Balance: ₹{{ "{:,.0f}".format(user.min_balance or 0) }}</div>
+      <div class="m-limit">⚠ Maximum withdrawal: ₹{{ "{:,.0f}".format(withdraw_limit) }} per transaction</div>
+      <div class="fg"><label>Amount (₹)</label><input type="number" id="wthAmt" min="1" max="{{ withdraw_limit }}" step="0.01" placeholder="Enter amount"></div>
+      <div class="fg"><label>Description</label><input type="text" id="wthDesc" value="Cash Withdrawal"></div>
+      <button class="btn-gold" id="wthBtn" onclick="doTxn('withdraw','wthModal','wthAlert')">
+        <span class="btn-text">💸 Withdraw</span><svg class="spin hidden" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0a0e17" stroke-width="3" stroke-dasharray="31.4" stroke-dashoffset="10"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- TRANSFER MODAL -->
+<div class="modal-wrap hidden" id="tfrModal">
+  <div class="modal">
+    <div class="m-head"><h3>↔ Fund Transfer</h3><button class="m-x" onclick="closeModal('tfrModal')">✕</button></div>
+    <div class="m-body">
+      <div id="tfrAlert" class="alert hidden"></div>
+      <div class="m-info">Balance: <strong>₹{{ "{:,.2f}".format(user.balance or 0) }}</strong> | Limit: ₹{{ "{:,.0f}".format(transfer_limit) }}</div>
+      <div class="fg"><label>Recipient Account Number</label>
+        <input type="text" id="tfrAcct" placeholder="SECBXXXXXXXXXXXX" oninput="lookupAcct(this.value)" style="text-transform:uppercase">
+        <span style="font-size:.75rem;color:var(--ok);margin-top:.3rem;display:block" id="recipName"></span>
+      </div>
+      <div class="fg"><label>Amount (₹)</label><input type="number" id="tfrAmt" min="1" max="{{ transfer_limit }}" step="0.01" placeholder="Enter amount"></div>
+      <div class="fg"><label>Description</label><input type="text" id="tfrDesc" value="Fund Transfer"></div>
+      <div class="fg"><label>Category</label>
+        <select id="tfrCat"><option>Transfer</option><option>Family</option><option>Business</option><option>Rent</option><option>Shopping</option></select></div>
+      <button class="btn-gold" id="tfrBtn" onclick="doTxn('transfer','tfrModal','tfrAlert')">
+        <span class="btn-text">🚀 Transfer Now</span><svg class="spin hidden" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0a0e17" stroke-width="3" stroke-dasharray="31.4" stroke-dashoffset="10"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- FD MODAL -->
+<div class="modal-wrap hidden" id="fdModal">
+  <div class="modal">
+    <div class="m-head"><h3>📋 Create Fixed Deposit</h3><button class="m-x" onclick="closeModal('fdModal')">✕</button></div>
+    <div class="m-body">
+      <div id="fdAlert" class="alert hidden"></div>
+      <div class="m-info">Available Balance: <strong>₹{{ "{:,.2f}".format(user.balance or 0) }}</strong> | Min: ₹1,000</div>
+      <div class="fg"><label>Principal Amount (₹)</label><input type="number" id="fdAmt" min="1000" step="1" placeholder="Min Rs.1,000" oninput="calcFdRate()"></div>
+      <div class="fg"><label>Tenure (Months)</label>
+        <select id="fdTenure" onchange="calcFdRate()">
+          <option value="1">1 Month — 5.5%</option><option value="3">3 Months — 5.5%</option>
+          <option value="6">6 Months — 6.0%</option><option value="12" selected>12 Months — 6.5%</option>
+          <option value="24">24 Months — 7.0%</option><option value="36">36 Months — 7.25%</option>
+          <option value="60">60 Months — 7.5%</option><option value="120">120 Months — 7.75%</option>
+        </select></div>
+      <div style="background:rgba(201,168,76,.07);border:1px solid rgba(201,168,76,.2);border-radius:.5rem;padding:.875rem;margin-bottom:1rem;font-size:.82rem" id="fdCalc">Enter amount to see maturity value</div>
+      <button class="btn-gold" id="fdBtn" onclick="createFD()">
+        <span class="btn-text">🏦 Book FD</span><svg class="spin hidden" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0a0e17" stroke-width="3" stroke-dasharray="31.4" stroke-dashoffset="10"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+{% else %}
+<div class="card" style="padding:3rem;text-align:center"><p class="muted">Loading your account...</p></div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+var CSRF = '{{ csrf_token }}';
+var MY_ACCT = '{{ user.account_number if user else "" }}';
+
+async function doTxn(type, modalId, alertId) {
+  var alertEl = document.getElementById(alertId);
+  var btn;
+  var body = {csrf_token: CSRF};
+  if (type==='deposit'){
+    btn=document.getElementById('depBtn');
+    body.amount=parseFloat(document.getElementById('depAmt').value)||0;
+    body.description=document.getElementById('depDesc').value;
+    body.category=document.getElementById('depCat').value;
+  } else if (type==='withdraw'){
+    btn=document.getElementById('wthBtn');
+    body.amount=parseFloat(document.getElementById('wthAmt').value)||0;
+    body.description=document.getElementById('wthDesc').value;
+  } else {
+    btn=document.getElementById('tfrBtn');
+    body.amount=parseFloat(document.getElementById('tfrAmt').value)||0;
+    body.to_account=document.getElementById('tfrAcct').value.toUpperCase();
+    body.description=document.getElementById('tfrDesc').value;
+    body.category=document.getElementById('tfrCat').value;
+  }
+  setLoading(btn,true); showAlert(alertEl,'in','Processing...');
+  try {
+    var res=await fetch('/'+type,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    var d=await res.json();
+    if (d.success){
+      showAlert(alertEl,'ok',d.message);
+      var fmt='₹'+d.new_balance.toLocaleString('en-IN',{minimumFractionDigits:2});
+      var bd=document.getElementById('balDisplay');
+      var wb=document.getElementById('wthBal');
+      if(bd)bd.textContent=fmt;if(wb)wb.textContent=fmt;
+      setTimeout(function(){closeModal(modalId);location.reload();},2000);
+    } else { showAlert(alertEl,'er',d.error||'Transaction failed.'); }
+  } catch(e){ showAlert(alertEl,'er','Network error.'); }
+  setLoading(btn,false);
+}
+
+var lookupTimer;
+async function lookupAcct(val){
+  var el=document.getElementById('recipName');
+  if(!el)return;
+  val=val.trim();
+  if(val.length<8){el.textContent='';return;}
+  clearTimeout(lookupTimer);
+  lookupTimer=setTimeout(async function(){
+    try{
+      var res=await fetch('/api/lookup-account?account='+val);
+      var d=await res.json();
+      if(d.found) el.textContent='✓ '+d.name+' ('+d.type+')';
+      else el.textContent=''; el.style.color=d.found?'var(--ok)':'var(--er)';
+      if(!d.found&&val.length>10)el.textContent='✗ Account not found';
+    }catch(e){}
+  },500);
+}
+
+var fdRates={1:5.5,2:5.5,3:5.5,4:6.0,5:6.0,6:6.0,7:6.5,8:6.5,9:6.5,10:6.5,11:6.5,12:6.5};
+function calcFdRate(){
+  var amt=parseFloat(document.getElementById('fdAmt').value)||0;
+  var t=parseInt(document.getElementById('fdTenure').value)||12;
+  var rate=t<=3?5.5:t<=6?6.0:t<=12?6.5:t<=24?7.0:t<=36?7.25:t<=60?7.5:7.75;
+  var maturity=amt*(1+rate/100*t/12);
+  var el=document.getElementById('fdCalc');
+  if(amt>0){
+    el.innerHTML='<strong>Maturity Amount:</strong> ₹'+maturity.toLocaleString('en-IN',{minimumFractionDigits:2})+
+      ' | <strong>Interest Earned:</strong> ₹'+(maturity-amt).toLocaleString('en-IN',{minimumFractionDigits:2})+
+      ' | <strong>Rate:</strong> '+rate+'% p.a.';
+  }
+}
+
+async function createFD(){
+  var btn=document.getElementById('fdBtn'),alertEl=document.getElementById('fdAlert');
+  var principal=parseFloat(document.getElementById('fdAmt').value)||0;
+  var tenure=parseInt(document.getElementById('fdTenure').value)||12;
+  setLoading(btn,true);
+  try{
+    var res=await fetch('/fd/create',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({principal:principal,tenure:tenure,csrf_token:CSRF})});
+    var d=await res.json();
+    if(d.success){showAlert(alertEl,'ok',d.message);setTimeout(function(){closeModal('fdModal');location.reload();},2000);}
+    else{showAlert(alertEl,'er',d.error||'Failed.');}
+  }catch(e){showAlert(alertEl,'er','Network error.');}
+  setLoading(btn,false);
+}
+</script>
+{% endblock %}

@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+{% block title %}Transactions{% endblock %}
+{% block page_title %}Transaction History{% endblock %}
+{% block content %}
+{% if user %}
+<div class="card">
+  <div class="card-h"><span class="card-title">Filter Transactions</span>
+    <div style="display:flex;gap:.5rem">
+      <a href="{{ url_for('customer.statement_csv') }}?months=3" class="ax ax-mt">CSV (3M)</a>
+      <a href="{{ url_for('customer.statement_csv') }}?months=6" class="ax ax-mt">CSV (6M)</a>
+      <button onclick="printSection('txnTable')" class="ax ax-mt no-print">Print</button>
+    </div>
+  </div>
+  <form method="GET" style="display:flex;flex-wrap:wrap;gap:.75rem;padding:.875rem 1.25rem;border-bottom:1px solid var(--bd2)">
+    <select name="type" style="padding:.45rem .75rem;border-radius:.375rem;background:var(--bg);border:1px solid var(--bd);color:var(--tx);font-family:inherit;outline:none">
+      <option value="">All Types</option>
+      <option {% if txn_type=='Deposit' %}selected{% endif %}>Deposit</option>
+      <option {% if txn_type=='Withdraw' %}selected{% endif %}>Withdraw</option>
+      <option {% if txn_type=='Transfer' %}selected{% endif %}>Transfer</option>
+      <option {% if txn_type=='EMI Payment' %}selected{% endif %}>EMI Payment</option>
+      <option {% if txn_type=='FD Booking' %}selected{% endif %}>FD Booking</option>
+    </select>
+    <input type="date" name="from" value="{{ from_date }}" style="padding:.45rem .75rem;border-radius:.375rem;background:var(--bg);border:1px solid var(--bd);color:var(--tx);font-family:inherit;outline:none">
+    <input type="date" name="to" value="{{ to_date }}" style="padding:.45rem .75rem;border-radius:.375rem;background:var(--bg);border:1px solid var(--bd);color:var(--tx);font-family:inherit;outline:none">
+    <button type="submit" class="ax ax-ok">Filter</button>
+    <a href="{{ url_for('customer.transactions') }}" class="ax ax-mt">Clear</a>
+  </form>
+  <div id="txnTable">
+    <div class="tw">
+      <table class="tbl">
+        <thead><tr>
+          <th>Date & Time</th><th>TXN ID</th><th>Type</th><th>Debit (Rs.)</th>
+          <th>Credit (Rs.)</th><th>Balance After</th><th>Description</th><th>Status</th>
+        </tr></thead>
+        <tbody>
+          {% for t in transactions %}
+          <tr>
+            <td class="mono muted" style="font-size:.78rem;white-space:nowrap">{{ t.created_at[:16] }}</td>
+            <td class="mono" style="font-size:.72rem">{{ t.txn_id }}</td>
+            <td>{% if t.txn_type in ['Deposit','Credit','Loan Disbursement'] %}<span class="tt tt-dep">{{ t.txn_type }}</span>
+              {% elif t.txn_type in ['Withdraw','Debit'] %}<span class="tt tt-with">{{ t.txn_type }}</span>
+              {% elif t.txn_type=='Transfer' %}<span class="tt tt-trf">{{ t.txn_type }}</span>
+              {% elif t.txn_type=='EMI Payment' %}<span class="tt tt-emi">{{ t.txn_type }}</span>
+              {% else %}<span class="tt tt-fd">{{ t.txn_type }}</span>{% endif %}</td>
+            <td class="mono dr">{% if user and t.from_account==user.account_number %}Rs.{{ "{:,.2f}".format(t.amount) }}{% endif %}</td>
+            <td class="mono cr">{% if user and t.to_account==user.account_number %}Rs.{{ "{:,.2f}".format(t.amount) }}{% endif %}</td>
+            <td class="mono">Rs.{{ "{:,.2f}".format(t.balance_after) }}</td>
+            <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ t.description or '' }}">{{ t.description or '-' }}</td>
+            <td><span class="bx {% if t.status=='Success' %}bx-ok{% elif t.status=='Failed' %}bx-er{% else %}bx-wn{% endif %}">{{ t.status }}</span>
+            {% if t.fraud_flag %} <span class="bx bx-er" style="font-size:.62rem">Fraud</span>{% endif %}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="8" class="empty-row">No transactions found.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

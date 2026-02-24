@@ -1,0 +1,109 @@
+{% extends 'base.html' %}
+{% block title %}Loan Detail{% endblock %}
+{% block page_title %}Loan Details{% endblock %}
+{% block content %}
+{% if loan %}
+<div style="display:flex;gap:.75rem;margin-bottom:1.5rem;flex-wrap:wrap">
+  <a href="{{ url_for('loans.my_loans') }}" class="ax ax-mt">← Back to Loans</a>
+  <button onclick="window.print()" class="ax ax-mt no-print">🖨 Print</button>
+</div>
+<div class="two-col">
+  <div>
+    <div class="card">
+      <div class="card-h">
+        <span class="card-title">{{ loan.loan_type }}</span>
+        <span class="ls ls-{{ loan.status[0].lower() if loan.status else 'p' }}">{{ loan.status }}</span>
+      </div>
+      <div class="ir"><span class="ir-l">Loan ID</span><span class="ir-v mono">{{ loan.loan_id }}</span></div>
+      <div class="ir"><span class="ir-l">Amount Requested</span><span class="ir-v">Rs.{{ "{:,.2f}".format(loan.amount_requested) }}</span></div>
+      <div class="ir"><span class="ir-l">Interest Rate</span><span class="ir-v cr">{{ loan.interest_rate }}% p.a.</span></div>
+      <div class="ir"><span class="ir-l">Tenure</span><span class="ir-v">{{ loan.tenure_months }} months</span></div>
+      <div class="ir"><span class="ir-l">EMI</span><span class="ir-v fw600">Rs.{{ "{:,.2f}".format(loan.emi_amount or 0) }}/month</span></div>
+      <div class="ir"><span class="ir-l">Purpose</span><span class="ir-v">{{ loan.purpose }}</span></div>
+      <div class="ir"><span class="ir-l">Employment</span><span class="ir-v">{{ loan.employment_type }}</span></div>
+      <div class="ir"><span class="ir-l">Monthly Income</span><span class="ir-v">Rs.{{ "{:,.2f}".format(loan.monthly_income) }}</span></div>
+      <div class="ir"><span class="ir-l">Credit Score</span><span class="ir-v">{{ loan.credit_score }}</span></div>
+      <div class="ir"><span class="ir-l">Applied On</span><span class="ir-v">{{ loan.applied_at[:16] }}</span></div>
+      {% if loan.reviewed_at %}<div class="ir"><span class="ir-l">Reviewed On</span><span class="ir-v">{{ loan.reviewed_at[:16] }}</span></div>{% endif %}
+      {% if loan.disbursed_at %}<div class="ir"><span class="ir-l">Disbursed On</span><span class="ir-v cr">{{ loan.disbursed_at[:16] }}</span></div>{% endif %}
+      {% if loan.banker_remarks %}<div class="ir"><span class="ir-l">Banker Remarks</span><span class="ir-v">{{ loan.banker_remarks }}</span></div>{% endif %}
+    </div>
+
+    {% if loan.status == 'Disbursed' %}
+    <div class="card">
+      <div class="card-h"><span class="card-title">Loan Progress</span></div>
+      <div style="padding:1.25rem">
+        <div class="ir"><span class="ir-l">Amount Disbursed</span><span class="ir-v cr">Rs.{{ "{:,.2f}".format(loan.amount_disbursed or 0) }}</span></div>
+        <div class="ir"><span class="ir-l">Amount Remaining</span><span class="ir-v dr">Rs.{{ "{:,.2f}".format(loan.amount_remaining or 0) }}</span></div>
+        <div class="ir"><span class="ir-l">EMIs Paid</span><span class="ir-v">{{ loan.emis_paid }}/{{ loan.tenure_months }}</span></div>
+        <div class="ir"><span class="ir-l">Next EMI Date</span><span class="ir-v">{{ loan.next_emi_date or '—' }}</span></div>
+        {% if loan.amount_disbursed %}
+        {% set pct = ((loan.amount_disbursed - (loan.amount_remaining or 0)) / loan.amount_disbursed * 100) %}
+        <div style="margin-top:.875rem">
+          <div style="display:flex;justify-content:space-between;font-size:.75rem;color:var(--mt);margin-bottom:.375rem"><span>Repayment Progress</span><span>{{ "{:.1f}".format(pct) }}%</span></div>
+          <div style="height:8px;background:rgba(255,255,255,.1);border-radius:4px;overflow:hidden">
+            <div style="height:100%;width:{{ pct }}%;background:linear-gradient(90deg,#48bb78,#68d391);border-radius:4px;transition:width .5s"></div>
+          </div>
+        </div>
+        {% endif %}
+        <div id="emiAlert" class="alert hidden" style="margin-top:1rem"></div>
+        <button class="btn-gold" style="margin-top:1rem" id="emiBtn" onclick="payEMI()">
+          <span class="btn-text">Pay EMI — Rs.{{ "{:,.2f}".format(loan.emi_amount or 0) }}</span>
+          <svg class="spin hidden" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0a0e17" stroke-width="3" stroke-dasharray="31.4" stroke-dashoffset="10"/></svg>
+        </button>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <div>
+    <div class="card" style="margin-bottom:1.25rem">
+      <div class="card-h"><span class="card-title">Account</span></div>
+      <div class="ir"><span class="ir-l">Account Number</span><span class="ir-v mono">{{ user.account_number }}</span></div>
+      <div class="ir"><span class="ir-l">Account Balance</span><span class="ir-v">Rs.{{ "{:,.2f}".format(user.balance or 0) }}</span></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><span class="card-title">Repayment History ({{ repayments|length }})</span></div>
+      {% if repayments %}
+      <div class="tw"><table class="tbl">
+        <thead><tr><th>#</th><th>Date</th><th>Amount</th><th>Principal</th><th>Interest</th><th>Balance</th></tr></thead>
+        <tbody>
+          {% for r in repayments %}
+          <tr>
+            <td>{{ r.emi_number }}</td>
+            <td class="muted">{{ r.paid_at[:10] }}</td>
+            <td class="mono">Rs.{{ "{:,.2f}".format(r.amount_paid) }}</td>
+            <td class="mono cr">Rs.{{ "{:,.2f}".format(r.principal_part) }}</td>
+            <td class="mono dr">Rs.{{ "{:,.2f}".format(r.interest_part) }}</td>
+            <td class="mono">Rs.{{ "{:,.2f}".format(r.balance_after) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table></div>
+      {% else %}
+      <div class="empty-row">No EMIs paid yet.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="card" style="padding:3rem;text-align:center"><p class="muted">Loan not found.</p></div>
+{% endif %}
+{% endblock %}
+{% block extra_js %}
+<script>
+var CSRF='{{ csrf_token }}';
+async function payEMI(){
+  var btn=document.getElementById('emiBtn'),al=document.getElementById('emiAlert');
+  if(!confirm('Confirm EMI payment of Rs.{{ "{:,.2f}".format(loan.emi_amount or 0) if loan else 0 }}?'))return;
+  setLoading(btn,true);
+  try{
+    var res=await fetch('/loans/{{ loan.id if loan else 0 }}/pay-emi',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csrf_token:CSRF})});
+    var d=await res.json();
+    if(d.success){showAlert(al,'ok',d.message);setTimeout(function(){location.reload();},2500);}
+    else{showAlert(al,'er',d.error||'Payment failed.');}
+  }catch(e){showAlert(al,'er','Network error.');}
+  setLoading(btn,false);
+}
+</script>
+{% endblock %}

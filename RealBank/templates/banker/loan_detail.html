@@ -1,0 +1,106 @@
+{% extends 'base.html' %}
+{% block title %}Loan Review{% endblock %}
+{% block page_title %}Loan Application Review{% endblock %}
+{% block content %}
+{% if loan %}
+<div style="display:flex;gap:.75rem;margin-bottom:1.5rem;flex-wrap:wrap">
+  <a href="{{ url_for('loans.banker_loans') }}" class="ax ax-mt">← Back to Loans</a>
+  {% if loan.status=='Pending' %}
+  <button class="ax ax-ok" onclick="loanAction('approve')">✓ Approve Loan</button>
+  <button class="ax ax-er" onclick="loanAction('reject')">✗ Reject Loan</button>
+  {% elif loan.status=='Approved' %}
+  <button class="ax ax-in" onclick="loanAction('disburse')">💰 Disburse Loan</button>
+  <button class="ax ax-er" onclick="loanAction('reject')">✗ Reject</button>
+  {% endif %}
+  <button onclick="window.print()" class="ax ax-mt no-print">🖨 Print</button>
+</div>
+
+<div id="lnAlert" class="alert hidden" style="margin-bottom:1rem"></div>
+
+<div class="three-col">
+  <div class="card">
+    <div class="card-h"><span class="card-title">Loan Details</span><span class="ls ls-{{ loan.status[0].lower() if loan.status else 'p' }}">{{ loan.status }}</span></div>
+    <div class="ir"><span class="ir-l">Loan ID</span><span class="ir-v mono">{{ loan.loan_id }}</span></div>
+    <div class="ir"><span class="ir-l">Type</span><span class="ir-v">{{ loan.loan_type }}</span></div>
+    <div class="ir"><span class="ir-l">Amount</span><span class="ir-v fw600">Rs.{{ "{:,.2f}".format(loan.amount_requested) }}</span></div>
+    <div class="ir"><span class="ir-l">Interest Rate</span><span class="ir-v cr">{{ loan.interest_rate }}% p.a.</span></div>
+    <div class="ir"><span class="ir-l">Tenure</span><span class="ir-v">{{ loan.tenure_months }} months</span></div>
+    <div class="ir"><span class="ir-l">EMI</span><span class="ir-v fw600">Rs.{{ "{:,.2f}".format(loan.emi_amount or 0) }}/mo</span></div>
+    <div class="ir"><span class="ir-l">Purpose</span><span class="ir-v">{{ loan.purpose }}</span></div>
+    <div class="ir"><span class="ir-l">Applied On</span><span class="ir-v">{{ loan.applied_at[:10] }}</span></div>
+    {% if loan.reviewed_at %}<div class="ir"><span class="ir-l">Reviewed</span><span class="ir-v">{{ loan.reviewed_at[:10] }}</span></div>{% endif %}
+    {% if loan.disbursed_at %}<div class="ir"><span class="ir-l">Disbursed</span><span class="ir-v cr">{{ loan.disbursed_at[:10] }}</span></div>{% endif %}
+    {% if loan.banker_remarks %}<div class="ir"><span class="ir-l">Remarks</span><span class="ir-v">{{ loan.banker_remarks }}</span></div>{% endif %}
+    {% if loan.status=='Disbursed' %}
+    <div class="ir"><span class="ir-l">Outstanding</span><span class="ir-v dr">Rs.{{ "{:,.2f}".format(loan.amount_remaining or 0) }}</span></div>
+    <div class="ir"><span class="ir-l">EMIs Paid</span><span class="ir-v">{{ loan.emis_paid }}/{{ loan.tenure_months }}</span></div>
+    {% endif %}
+  </div>
+  <div class="card">
+    <div class="card-h"><span class="card-title">Customer Info</span></div>
+    <div class="ir"><span class="ir-l">Name</span><span class="ir-v fw600">{{ loan.full_name }}</span></div>
+    <div class="ir"><span class="ir-l">Aadhaar</span><span class="ir-v mono">{{ loan.aadhaar }}</span></div>
+    <div class="ir"><span class="ir-l">Mobile</span><span class="ir-v">{{ loan.mobile }}</span></div>
+    <div class="ir"><span class="ir-l">Email</span><span class="ir-v">{{ loan.email }}</span></div>
+    <div class="ir"><span class="ir-l">Account</span><span class="ir-v mono" style="font-size:.75rem">{{ loan.account_number }}</span></div>
+    <div class="ir"><span class="ir-l">Account Balance</span><span class="ir-v cr">Rs.{{ "{:,.2f}".format(loan.balance or 0) }}</span></div>
+    <div class="ir"><span class="ir-l">IFSC</span><span class="ir-v mono">{{ loan.ifsc_code }}</span></div>
+  </div>
+  <div class="card">
+    <div class="card-h"><span class="card-title">Applicant Profile</span></div>
+    <div class="ir"><span class="ir-l">Employment</span><span class="ir-v">{{ loan.employment_type }}</span></div>
+    {% if loan.employer_name %}<div class="ir"><span class="ir-l">Employer</span><span class="ir-v">{{ loan.employer_name }}</span></div>{% endif %}
+    <div class="ir"><span class="ir-l">Monthly Income</span><span class="ir-v cr">Rs.{{ "{:,.2f}".format(loan.monthly_income) }}</span></div>
+    <div class="ir"><span class="ir-l">Existing EMIs</span><span class="ir-v dr">Rs.{{ "{:,.2f}".format(loan.existing_emis or 0) }}</span></div>
+    <div class="ir"><span class="ir-l">Credit Score</span><span class="ir-v {% if loan.credit_score >= 750 %}cr{% elif loan.credit_score < 650 %}dr{% endif %} fw600">{{ loan.credit_score }}</span></div>
+    {% if loan.monthly_income and loan.emi_amount %}
+    {% set foir = (loan.emi_amount + (loan.existing_emis or 0)) / loan.monthly_income * 100 %}
+    <div class="ir"><span class="ir-l">FOIR</span><span class="ir-v {% if foir > 65 %}dr{% else %}cr{% endif %}">{{ "{:.1f}".format(foir) }}%</span></div>
+    {% endif %}
+  </div>
+</div>
+
+{% if repayments %}
+<div class="card">
+  <div class="card-h"><span class="card-title">Repayment Schedule ({{ repayments|length }} EMIs paid)</span></div>
+  <div class="tw"><table class="tbl">
+    <thead><tr><th>EMI #</th><th>Date</th><th>Amount</th><th>Principal</th><th>Interest</th><th>Outstanding</th></tr></thead>
+    <tbody>
+      {% for r in repayments %}
+      <tr>
+        <td>{{ r.emi_number }}</td>
+        <td class="muted">{{ r.paid_at[:10] }}</td>
+        <td class="mono">Rs.{{ "{:,.2f}".format(r.amount_paid) }}</td>
+        <td class="mono cr">Rs.{{ "{:,.2f}".format(r.principal_part) }}</td>
+        <td class="mono dr">Rs.{{ "{:,.2f}".format(r.interest_part) }}</td>
+        <td class="mono">Rs.{{ "{:,.2f}".format(r.balance_after) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endif %}
+{% else %}
+<div class="card" style="padding:3rem;text-align:center"><p class="muted">Loan not found.</p></div>
+{% endif %}
+{% endblock %}
+{% block extra_js %}
+<script>
+var CSRF='{{ csrf_token }}';
+var LID={{ loan.id if loan else 0 }};
+async function loanAction(action){
+  var remarks='';
+  if(action==='reject'||action==='approve'){
+    remarks=prompt((action==='approve'?'Approval notes (optional):':'Rejection reason:'))||'';
+    if(action==='reject'&&!remarks){alert('Please provide rejection reason.');return;}
+  }
+  if(!confirm('Confirm: '+action+' this loan?'))return;
+  try{
+    var res=await fetch('/banker/loans/'+LID+'/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csrf_token:CSRF,action:action,remarks:remarks})});
+    var d=await res.json();
+    if(d.success){showAlert(document.getElementById('lnAlert'),'ok',d.message);setTimeout(function(){location.reload();},2000);}
+    else{showAlert(document.getElementById('lnAlert'),'er',d.error||'Failed.');}
+  }catch(e){showAlert(document.getElementById('lnAlert'),'er','Network error.');}
+}
+</script>
+{% endblock %}

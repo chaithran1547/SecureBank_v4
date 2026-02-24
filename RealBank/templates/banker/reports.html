@@ -1,0 +1,118 @@
+{% extends 'base.html' %}
+{% block title %}Reports{% endblock %}
+{% block page_title %}Reports & Analytics{% endblock %}
+{% block content %}
+<!-- Filter -->
+<form method="GET" style="display:flex;gap:.75rem;align-items:center;margin-bottom:1.25rem;flex-wrap:wrap">
+  <label style="font-size:.82rem;color:var(--tx2)">Period:</label>
+  <select name="period" onchange="this.form.submit()" style="padding:.4rem .75rem;border-radius:.375rem;background:var(--bg);border:1px solid var(--bd);color:var(--tx);font-family:inherit;outline:none">
+    <option value="7" {% if period=='7' %}selected{% endif %}>Last 7 days</option>
+    <option value="14" {% if period=='14' %}selected{% endif %}>Last 14 days</option>
+    <option value="30" {% if period=='30' %}selected{% endif %}>Last 30 days</option>
+    <option value="90" {% if period=='90' %}selected{% endif %}>Last 90 days</option>
+  </select>
+  <div style="display:flex;gap:.5rem;margin-left:auto">
+    <a href="{{ url_for('banker.export_report') }}?type=transactions" class="ax ax-ok">📥 Transactions CSV</a>
+    <a href="{{ url_for('banker.export_report') }}?type=users" class="ax ax-in">📥 Users CSV</a>
+    <a href="{{ url_for('banker.export_report') }}?type=loans" class="ax ax-wn">📥 Loans CSV</a>
+    <a href="{{ url_for('banker.export_report') }}?type=fraud" class="ax ax-er">📥 Fraud CSV</a>
+    <button onclick="window.print()" class="ax ax-mt no-print">🖨 Print</button>
+  </div>
+</form>
+
+<!-- Today Summary -->
+<div class="sg sg-3" style="margin-bottom:1.25rem">
+  <div class="stat s-green"><div class="stat-ico">⬇</div><div><div class="stat-h">Rs.{{ "{:,.0f}".format(today_dep or 0) }}</div><div class="stat-p">Today's Deposits</div></div></div>
+  <div class="stat s-red"><div class="stat-ico">⬆</div><div><div class="stat-h">Rs.{{ "{:,.0f}".format(today_with or 0) }}</div><div class="stat-p">Today's Withdrawals</div></div></div>
+  <div class="stat s-blue"><div class="stat-ico">↔</div><div><div class="stat-h">Rs.{{ "{:,.0f}".format(today_trf or 0) }}</div><div class="stat-p">Today's Transfers</div></div></div>
+</div>
+
+<div class="two-col">
+  <!-- Daily Activity -->
+  <div class="card">
+    <div class="card-h"><span class="card-title">Daily Transaction Volume ({{ period }} days)</span></div>
+    <div class="tw"><table class="tbl">
+      <thead><tr><th>Date</th><th>Transaction Count</th><th>Total Amount</th></tr></thead>
+      <tbody>
+        {% for d in daily_data %}
+        <tr>
+          <td>{{ d.day }}</td>
+          <td class="fw600">{{ d.cnt }}</td>
+          <td class="mono cr">Rs.{{ "{:,.2f}".format(d.total) }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="3" class="empty-row">No data for this period.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+
+  <!-- By Type -->
+  <div class="card">
+    <div class="card-h"><span class="card-title">Transaction Breakdown by Type</span></div>
+    <div class="tw"><table class="tbl">
+      <thead><tr><th>Type</th><th>Count</th><th>Total Amount</th></tr></thead>
+      <tbody>
+        {% for r in by_type %}
+        <tr>
+          <td>{% if r.txn_type in ['Deposit','Credit','Loan Disbursement'] %}<span class="tt tt-dep">{{ r.txn_type }}</span>
+            {% elif r.txn_type in ['Withdraw','Debit'] %}<span class="tt tt-with">{{ r.txn_type }}</span>
+            {% elif r.txn_type=='Transfer' %}<span class="tt tt-trf">{{ r.txn_type }}</span>
+            {% else %}<span class="tt tt-emi">{{ r.txn_type }}</span>{% endif %}</td>
+          <td>{{ r.cnt }}</td>
+          <td class="mono">Rs.{{ "{:,.2f}".format(r.total) }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="3" class="empty-row">No transactions.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+</div>
+
+<div class="two-col">
+  <!-- Top Accounts -->
+  <div class="card">
+    <div class="card-h"><span class="card-title">Top Accounts by Balance</span></div>
+    <div class="tw"><table class="tbl">
+      <thead><tr><th>Customer</th><th>Account</th><th>Type</th><th>Balance</th></tr></thead>
+      <tbody>
+        {% for a in top_accts %}
+        <tr>
+          <td class="fw600">{{ a.full_name }}</td>
+          <td class="mono" style="font-size:.75rem">{{ a.account_number }}</td>
+          <td>{{ a.account_type }}</td>
+          <td class="mono cr fw600">Rs.{{ "{:,.2f}".format(a.balance) }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="empty-row">No accounts.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+
+  <!-- KYC + Loan Stats -->
+  <div>
+    <div class="card" style="margin-bottom:1.25rem">
+      <div class="card-h"><span class="card-title">KYC Status Distribution</span></div>
+      {% for k in kyc_stats %}
+      <div class="ir">
+        <span class="ir-l"><span class="bx {% if k.kyc_status=='Approved' %}bx-ok{% elif k.kyc_status=='Rejected' %}bx-er{% else %}bx-wn{% endif %}">{{ k.kyc_status }}</span></span>
+        <span class="ir-v fw600">{{ k.cnt }} customers</span>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="card">
+      <div class="card-h"><span class="card-title">Loan Portfolio</span></div>
+      {% for l in loan_stats %}
+      <div class="ir">
+        <span class="ir-l"><span class="bx {% if l.status=='Disbursed' %}bx-ok{% elif l.status=='Approved' %}bx-in{% elif l.status=='Rejected' %}bx-er{% else %}bx-wn{% endif %}">{{ l.status }}</span> ({{ l.cnt }})</span>
+        <span class="ir-v">Rs.{{ "{:,.0f}".format(l.total) }}</span>
+      </div>
+      {% else %}
+      <div class="empty-row">No loans yet.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

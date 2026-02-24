@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block title %}Server Error{% endblock %}
+{% block auth_content %}
+<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);text-align:center">
+  <div><div style="font-size:6rem;margin-bottom:1rem">⚠️</div>
+  <h1 style="font-size:1.5rem;margin-bottom:.5rem;color:var(--tx)">Server Error</h1>
+  <p style="color:var(--mt);margin-bottom:2rem">Something went wrong. Please try again.</p>
+  <a href="/" style="display:inline-block;background:linear-gradient(135deg,#C9A84C,#a8802a);color:#0a0e17;padding:.75rem 1.75rem;border-radius:.625rem;font-weight:600;text-decoration:none">← Back to Home</a></div>
+</div>{% endblock %}

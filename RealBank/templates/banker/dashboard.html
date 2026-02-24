@@ -1,0 +1,97 @@
+{% extends 'base.html' %}
+{% block title %}Banker Dashboard{% endblock %}
+{% block page_title %}Bank Operations Dashboard{% endblock %}
+{% block content %}
+<!-- Stats -->
+<div class="sg sg-4" style="margin-bottom:1.25rem">
+  <div class="stat s-blue"><div class="stat-ico">👥</div><div><div class="stat-h">{{ total_users }}</div><div class="stat-p">Total Customers</div></div></div>
+  <div class="stat s-amber"><div class="stat-ico">⏳</div><div><div class="stat-h">{{ pending_kyc }}</div><div class="stat-p">Pending KYC</div></div></div>
+  <div class="stat s-green"><div class="stat-ico">₹</div><div><div class="stat-h">{{ "{:,.0f}".format(total_balance or 0) }}</div><div class="stat-p">Total Deposits</div></div></div>
+  <div class="stat s-red"><div class="stat-ico">⚠</div><div><div class="stat-h">{{ fraud_alerts }}</div><div class="stat-p">Open Fraud Alerts</div></div></div>
+</div>
+<div class="sg sg-5" style="margin-bottom:1.25rem">
+  <div class="stat s-teal"><div class="stat-ico">📊</div><div><div class="stat-h">{{ today_txns }}</div><div class="stat-p">Today's TXNs</div></div></div>
+  <div class="stat s-gold"><div class="stat-ico">₹</div><div><div class="stat-h">{{ "{:,.0f}".format(today_amount or 0) }}</div><div class="stat-p">Today's Volume</div></div></div>
+  <div class="stat s-purple"><div class="stat-ico">🏦</div><div><div class="stat-h">{{ active_loans }}</div><div class="stat-p">Active Loans</div></div></div>
+  <div class="stat s-amber"><div class="stat-ico">❄</div><div><div class="stat-h">{{ frozen_accts }}</div><div class="stat-p">Frozen Accounts</div></div></div>
+  <div class="stat s-red"><div class="stat-ico">🎫</div><div><div class="stat-h">{{ open_tickets }}</div><div class="stat-p">Open Tickets</div></div></div>
+</div>
+
+<div class="two-col">
+  <!-- Recent Fraud Alerts -->
+  <div class="card">
+    <div class="card-h"><span class="card-title">⚠ Fraud Alerts</span><a href="{{ url_for('banker.fraud_logs') }}" class="card-link">All Alerts →</a></div>
+    {% if recent_fraud %}
+    <div class="tw"><table class="tbl">
+      <thead><tr><th>Account</th><th>Type</th><th>Amount</th><th>Reason</th><th>Severity</th><th>Time</th></tr></thead>
+      <tbody>
+        {% for f in recent_fraud %}
+        <tr>
+          <td class="mono" style="font-size:.75rem">{{ f.account_number }}</td>
+          <td><span class="tt tt-with">{{ f.txn_type }}</span></td>
+          <td class="mono">Rs.{{ "{:,.0f}".format(f.amount) }}</td>
+          <td style="max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.78rem" title="{{ f.reason }}">{{ f.reason }}</td>
+          <td><span class="sv sv-{{ f.severity.lower() }}">{{ f.severity }}</span></td>
+          <td class="muted">{{ f.created_at[5:16] }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}
+    <div class="empty-row">No unresolved fraud alerts.</div>
+    {% endif %}
+  </div>
+
+  <!-- Recent Customers -->
+  <div class="card">
+    <div class="card-h"><span class="card-title">New Customers</span><a href="{{ url_for('banker.users') }}" class="card-link">All →</a></div>
+    {% for u in recent_users %}
+    <div class="txn-row">
+      <div class="uav">{{ u.full_name[0].upper() }}</div>
+      <div class="txn-body">
+        <div class="txn-t">{{ u.full_name }}</div>
+        <div class="txn-id-sm">{{ u.account_number }}</div>
+      </div>
+      <div class="txn-right">
+        <span class="bx {% if u.kyc_status=='Approved' %}bx-ok{% elif u.kyc_status=='Rejected' %}bx-er{% else %}bx-wn{% endif %}">{{ u.kyc_status }}</span>
+        <div class="txn-date">{{ u.created_at[:10] }}</div>
+      </div>
+    </div>
+    {% else %}
+    <div class="empty-row">No customers yet.</div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- Recent Transactions -->
+<div class="card">
+  <div class="card-h"><span class="card-title">Recent Transactions</span>
+    <div style="display:flex;gap:.5rem">
+      <a href="{{ url_for('banker.export_report') }}?type=transactions" class="ax ax-mt">📥 Export CSV</a>
+      <a href="{{ url_for('banker.reports') }}" class="card-link">Reports →</a>
+    </div>
+  </div>
+  <div class="tw"><table class="tbl">
+    <thead><tr><th>Date</th><th>TXN ID</th><th>Type</th><th>From</th><th>To</th><th>Amount</th><th>Status</th><th>Fraud</th></tr></thead>
+    <tbody>
+      {% for t in recent_txns %}
+      <tr>
+        <td class="muted">{{ t.created_at[5:16] }}</td>
+        <td class="mono" style="font-size:.72rem">{{ t.txn_id }}</td>
+        <td>{% if t.txn_type=='Deposit' or t.txn_type=='Credit' or t.txn_type=='Loan Disbursement' %}<span class="tt tt-dep">{{ t.txn_type }}</span>
+          {% elif t.txn_type in ['Withdraw','Debit'] %}<span class="tt tt-with">{{ t.txn_type }}</span>
+          {% elif t.txn_type=='Transfer' %}<span class="tt tt-trf">{{ t.txn_type }}</span>
+          {% else %}<span class="tt tt-emi">{{ t.txn_type }}</span>{% endif %}</td>
+        <td class="mono" style="font-size:.72rem">{{ t.from_account or '—' }}</td>
+        <td class="mono" style="font-size:.72rem">{{ t.to_account or '—' }}</td>
+        <td class="mono fw600">Rs.{{ "{:,.2f}".format(t.amount) }}</td>
+        <td><span class="bx {% if t.status=='Success' %}bx-ok{% else %}bx-er{% endif %}">{{ t.status }}</span></td>
+        <td>{% if t.fraud_flag %}<span class="bx bx-er">⚠ Yes</span>{% else %}<span class="bx bx-ok">Clean</span>{% endif %}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="empty-row">No transactions yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

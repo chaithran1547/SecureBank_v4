@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+{% block title %}Support Tickets{% endblock %}
+{% block page_title %}Support Tickets{% endblock %}
+{% block content %}
+<form method="GET" style="display:flex;gap:.75rem;align-items:center;margin-bottom:1.25rem">
+  <select name="status" onchange="this.form.submit()" style="padding:.4rem .75rem;border-radius:.375rem;background:var(--bg);border:1px solid var(--bd);color:var(--tx);font-family:inherit;outline:none">
+    <option value="">All Tickets</option>
+    <option {% if status_filter=='Open' %}selected{% endif %}>Open</option>
+    <option {% if status_filter=='In Progress' %}selected{% endif %}>In Progress</option>
+    <option {% if status_filter=='Resolved' %}selected{% endif %}>Resolved</option>
+  </select>
+  <a href="{{ url_for('banker.support_tickets') }}" class="ax ax-mt">Clear</a>
+</form>
+<div class="card">
+  <div class="tw"><table class="tbl">
+    <thead><tr><th>Ticket ID</th><th>Customer</th><th>Subject</th><th>Category</th><th>Priority</th><th>Status</th><th>Date</th><th>Action</th></tr></thead>
+    <tbody>
+      {% for t in tickets %}
+      <tr>
+        <td class="mono" style="font-size:.73rem">{{ t.ticket_id }}</td>
+        <td><div class="fw600">{{ t.full_name }}</div><div class="muted fs-sm">{{ t.email }}</div></td>
+        <td style="max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="{{ t.subject }}">{{ t.subject }}</td>
+        <td>{{ t.category }}</td>
+        <td><span class="bx {% if t.priority in ['High','Urgent'] %}bx-er{% elif t.priority=='Medium' %}bx-wn{% else %}bx-mt{% endif %}">{{ t.priority }}</span></td>
+        <td><span class="bx {% if t.status=='Open' %}bx-wn{% elif t.status=='Resolved' %}bx-ok{% else %}bx-in{% endif %}">{{ t.status }}</span></td>
+        <td class="muted">{{ t.created_at[:10] }}</td>
+        <td><button class="ax ax-ok" onclick="showRespond({{ t.id }},'{{ t.ticket_id|replace("'","") }}')">Respond</button></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="empty-row">No support tickets.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+<!-- Respond Modal -->
+<div class="modal-wrap hidden" id="respondModal">
+  <div class="modal"><div class="m-head"><h3>Respond to Ticket <span id="modalTicketId" class="mono muted fs-sm"></span></h3><button class="m-x" onclick="closeModal('respondModal')">✕</button></div>
+  <div class="m-body">
+    <div id="rspAlert" class="alert hidden"></div>
+    <div class="fg"><label>Response *</label><textarea id="rspText" rows="5" placeholder="Type your response..." style="width:100%;background:var(--bg);border:1px solid var(--bd);color:var(--tx);border-radius:.625rem;padding:.7rem 1rem;font-family:inherit;font-size:.875rem;outline:none;resize:vertical"></textarea></div>
+    <div class="fg"><label>Update Status</label>
+      <select id="rspStatus"><option>Open</option><option>In Progress</option><option selected>Resolved</option></select></div>
+    <button class="btn-gold" id="rspBtn" onclick="submitResponse()"><span class="btn-text">Send Response</span><svg class="spin hidden" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0a0e17" stroke-width="3" stroke-dasharray="31.4" stroke-dashoffset="10"/></svg></button>
+  </div></div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+var CSRF='{{ csrf_token }}'; var CURRENT_TID=0;
+function showRespond(id,tid){CURRENT_TID=id;document.getElementById('modalTicketId').textContent='#'+tid;openModal('respondModal');}
+async function submitResponse(){
+  var btn=document.getElementById('rspBtn'),al=document.getElementById('rspAlert');
+  setLoading(btn,true);
+  try{
+    var body={csrf_token:CSRF,response:document.getElementById('rspText').value,status:document.getElementById('rspStatus').value};
+    var res=await fetch('/banker/support/'+CURRENT_TID+'/respond',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    var d=await res.json();
+    if(d.success){showAlert(al,'ok',d.message);setTimeout(function(){location.reload();},1500);}
+    else showAlert(al,'er',d.error||'Failed.');
+  }catch(e){showAlert(al,'er','Network error.');}
+  setLoading(btn,false);
+}
+</script>
+{% endblock %}

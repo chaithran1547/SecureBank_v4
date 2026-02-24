@@ -1,0 +1,100 @@
+{% extends 'base.html' %}
+{% block title %}Fixed Deposits{% endblock %}
+{% block page_title %}Fixed Deposits{% endblock %}
+{% block content %}
+{% if user %}
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.25rem">
+  <div class="muted fs-sm">Interest rates: 5.5% to 7.75% p.a. depending on tenure</div>
+  <button class="btn btn-gold btn-sm" onclick="openModal('fdModal')">+ Book New FD</button>
+</div>
+{% if fds %}
+{% for fd in fds %}
+<div class="fd-card">
+  <div class="fd-header">
+    <div>
+      <div class="fd-id mono">{{ fd.fd_id }}</div>
+      <div style="font-size:.82rem;color:var(--mt);margin-top:.2rem">Opened {{ fd.start_date }}</div>
+    </div>
+    <div style="text-align:right">
+      <div class="fd-rate">{{ fd.interest_rate }}% p.a.</div>
+      <span class="bx {% if fd.status=='Active' %}bx-ok{% elif fd.status=='Broken' %}bx-er{% else %}bx-mt{% endif %}">{{ fd.status }}</span>
+    </div>
+  </div>
+  <div class="fd-meta">
+    <div><div class="lm-l">Principal</div><div class="lm-v">Rs.{{ "{:,.2f}".format(fd.principal) }}</div></div>
+    <div><div class="lm-l">Maturity Amount</div><div class="lm-v cr">Rs.{{ "{:,.2f}".format(fd.maturity_amount) }}</div></div>
+    <div><div class="lm-l">Interest Earned</div><div class="lm-v" style="color:var(--gold)">Rs.{{ "{:,.2f}".format(fd.maturity_amount - fd.principal) }}</div></div>
+    <div><div class="lm-l">Tenure</div><div class="lm-v">{{ fd.tenure_months }} months</div></div>
+    <div><div class="lm-l">Maturity Date</div><div class="lm-v">{{ fd.maturity_date }}</div></div>
+    <div><div class="lm-l">Account</div><div class="lm-v mono" style="font-size:.72rem">{{ fd.account_number }}</div></div>
+  </div>
+  {% if fd.status=='Active' %}
+  <div style="margin-top:1rem;padding-top:.875rem;border-top:1px solid var(--bd2);display:flex;justify-content:flex-end;align-items:center;gap:1rem">
+    <div id="brk-al-{{ fd.id }}" class="alert hidden" style="flex:1;margin-bottom:0;font-size:.8rem"></div>
+    <button class="ax ax-er" onclick="breakFD({{ fd.id }})">Break FD (1% penalty)</button>
+  </div>
+  {% endif %}
+</div>
+{% endfor %}
+{% else %}
+<div class="card" style="padding:3rem;text-align:center">
+  <div style="font-size:3rem;margin-bottom:1rem">🏦</div>
+  <h3 style="margin-bottom:.5rem">No Fixed Deposits</h3>
+  <p class="muted" style="margin-bottom:1.5rem">Start earning higher interest with an FD</p>
+  <button class="btn btn-gold btn-sm" onclick="openModal('fdModal')">Book First FD</button>
+</div>
+{% endif %}
+<!-- FD Create Modal -->
+<div class="modal-wrap hidden" id="fdModal">
+  <div class="modal"><div class="m-head"><h3>Create Fixed Deposit</h3><button class="m-x" onclick="closeModal('fdModal')">x</button></div>
+  <div class="m-body">
+    <div id="fdAlert" class="alert hidden"></div>
+    <div class="m-info">Balance: <strong>Rs.{{ "{:,.2f}".format(user.balance or 0) }}</strong> | Min FD: Rs.1,000</div>
+    <div class="fg"><label>Principal Amount (Rs.)</label><input type="number" id="fdAmt" min="1000" step="1" placeholder="Min Rs.1,000" oninput="calcFD()"></div>
+    <div class="fg"><label>Tenure</label>
+      <select id="fdTenure" onchange="calcFD()">
+        <option value="1">1 Month - 5.5%</option><option value="3">3 Months - 5.5%</option>
+        <option value="6">6 Months - 6.0%</option><option value="12" selected>12 Months - 6.5%</option>
+        <option value="24">24 Months - 7.0%</option><option value="36">36 Months - 7.25%</option>
+        <option value="60">60 Months - 7.5%</option><option value="120">120 Months - 7.75%</option>
+      </select></div>
+    <div style="background:rgba(201,168,76,.07);border:1px solid rgba(201,168,76,.15);border-radius:.5rem;padding:.875rem;margin-bottom:1rem;font-size:.82rem" id="fdCalc">Enter amount to see projection</div>
+    <button class="btn-gold" id="fdBtn" onclick="doFD()"><span class="btn-text">Book Fixed Deposit</span><svg class="spin hidden" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0a0e17" stroke-width="3" stroke-dasharray="31.4" stroke-dashoffset="10"/></svg></button>
+  </div></div>
+</div>
+{% endif %}
+{% endblock %}
+{% block extra_js %}
+<script>
+var CSRF='{{ csrf_token }}';
+function calcFD(){
+  var amt=parseFloat(document.getElementById('fdAmt').value)||0;
+  var t=parseInt(document.getElementById('fdTenure').value)||12;
+  var rate=t<=3?5.5:t<=6?6.0:t<=12?6.5:t<=24?7.0:t<=36?7.25:t<=60?7.5:7.75;
+  var mat=amt*(1+rate/100*t/12);
+  var el=document.getElementById('fdCalc');
+  if(amt>0){el.innerHTML='Principal: <strong>Rs.'+amt.toLocaleString('en-IN',{minimumFractionDigits:2})+'</strong> | Interest: <strong style="color:var(--gold)">Rs.'+(mat-amt).toLocaleString('en-IN',{minimumFractionDigits:2})+'</strong> | Maturity: <strong style="color:var(--ok)">Rs.'+mat.toLocaleString('en-IN',{minimumFractionDigits:2})+'</strong>';}
+}
+async function doFD(){
+  var btn=document.getElementById('fdBtn'),al=document.getElementById('fdAlert');
+  setLoading(btn,true);
+  try{
+    var res=await fetch('/fd/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({principal:parseFloat(document.getElementById('fdAmt').value)||0,tenure:parseInt(document.getElementById('fdTenure').value)||12,csrf_token:CSRF})});
+    var d=await res.json();
+    if(d.success){showAlert(al,'ok',d.message);setTimeout(function(){location.reload();},2000);}
+    else showAlert(al,'er',d.error||'Failed.');
+  }catch(e){showAlert(al,'er','Network error.');}
+  setLoading(btn,false);
+}
+async function breakFD(id){
+  if(!confirm('Break this FD early? 1% penalty will be deducted.'))return;
+  var al=document.getElementById('brk-al-'+id);
+  try{
+    var res=await fetch('/fd/break/'+id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csrf_token:CSRF})});
+    var d=await res.json();
+    if(d.success){showAlert(al,'ok',d.message);setTimeout(function(){location.reload();},2000);}
+    else showAlert(al,'er',d.error||'Failed.');
+  }catch(e){showAlert(al,'er','Network error.');}
+}
+</script>
+{% endblock %}
